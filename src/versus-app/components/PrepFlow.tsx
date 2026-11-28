@@ -1,7 +1,7 @@
 // このファイルは、管理画面（horoka-admin）から、同期したコピーです。直接は、直さないでください（node scripts/sync-versus.mjs で、上書きされます）。直すときは、管理画面側のファイルを直して、同期してください。
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { mulliganDrawCount, preparingSide, HAND_SIZE, type PrepState, type Side } from '../utils/playfield'
+import { preparingSide, HAND_SIZE, type PrepState, type Side } from '../utils/playfield'
 
 // 対戦の準備（ターンが始まる前）の、画面。
 //   1 デッキをセット → 2 じゃんけん → 3 勝った人が、先攻・後攻を決める → 4 先攻が準備（7枚引く・マリガン・ホロメンをセット）→ 準備完了
@@ -195,9 +195,8 @@ export function PrepFlow(p: PrepFlowProps) {
 
   const drawn = prep.drawn.me
   const times = prep.mulligan.me
-  const nextDraw = mulliganDrawCount(times + 1)
   return (
-    <div role="region" aria-label="準備" title="① 7枚引く　② 必要ならマリガン（手札を全てデッキに戻して、シャッフルして、引き直す。2回目からは、1枚ずつ減る）　③ 手札からホロメンをステージにセット（センターは必ず。相手には見えません）　④ 準備完了" className="fixed left-2 right-2 z-[74] mx-auto flex max-w-2xl flex-col gap-1.5 rounded-lg border-2 border-[#4ce0e6] bg-[#061217]/95 px-3 py-2 text-xs text-[#d7eef2] shadow-lg" style={{ top: 'calc(62px + env(safe-area-inset-top, 0px))' }}>
+    <div role="region" aria-label="準備" title="① 7枚引く　② 必要ならマリガン（1回目：手札を全てデッキに戻して、シャッフルして、7枚引き直す。2回目以降：手札を、デッキの下に戻して、7枚引き直す）　③ 手札からホロメンをステージにセット（センターは必ず。相手には見えません）　④ 準備完了" className="fixed left-2 right-2 z-[74] mx-auto flex max-w-2xl flex-col gap-1.5 rounded-lg border-2 border-[#4ce0e6] bg-[#061217]/95 px-3 py-2 text-xs text-[#d7eef2] shadow-lg" style={{ top: 'calc(62px + env(safe-area-inset-top, 0px))' }}>
       <p className="font-bold text-[#4ce0e6]">
         対戦の準備：あなた（{firstLabel('me')}）{times > 0 ? `（マリガン ${times}回）` : ''}
       </p>
@@ -207,8 +206,8 @@ export function PrepFlow(p: PrepFlowProps) {
             {HAND_SIZE}枚引く
           </button>
         ) : (
-          <button type="button" className="btn-secondary" onClick={p.onMulligan} title="手札を全てデッキに戻して、シャッフルして、引き直します。2回目からは、1枚ずつ減ります">
-            マリガン（{nextDraw}枚引き直す）
+          <button type="button" className="btn-secondary" onClick={p.onMulligan} title={times === 0 ? '手札を全てデッキに戻して、シャッフルして、7枚を引き直します' : '手札の7枚を、デッキの下に戻して（シャッフルしません）、7枚を引き直します'}>
+            マリガン（{HAND_SIZE}枚引き直す）
           </button>
         )}
         <span className="text-[#9fc3ca]">手札 {p.handCount}</span>

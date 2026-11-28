@@ -20,7 +20,7 @@ export type DragItem = NonNullable<PlayDrag>
 export type PickState = { zones: ZoneId[]; color: string; weak?: ZoneId[] } // weak：光らないが、クリックはできる枠（エールが足りないアーツを、確認のうえで使うホロメン）
 
 // アニメーション。shuffle: そのゾーンのカードをシャッフルする動き／down: ダメージで倒されたホロメンが、アーカイブへ飛んでいく動き
-export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
+export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
 export type PlayFx = PlayFxInput & { id: number }
 
 const FX_CSS = `
@@ -46,6 +46,9 @@ const FX_CSS = `
 @keyframes pf-hit-shake{0%,100%{transform:translate(0,0)}15%{transform:translate(-14px,6px)}30%{transform:translate(12px,-6px)}45%{transform:translate(-10px,4px)}60%{transform:translate(8px,-4px)}75%{transform:translate(-4px,2px)}}
 @keyframes pf-hit-num{0%{transform:translateY(24px) scale(.4);opacity:0}18%{transform:translateY(0) scale(1.25);opacity:1}60%{transform:translateY(-8px) scale(1);opacity:1}100%{transform:translateY(-70px) scale(1);opacity:0}}
 @keyframes pf-hit-ring{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1.35);opacity:0}}
+@keyframes pf-swap-in{0%{transform:translate(var(--dx),var(--dy)) scale(1.04);opacity:1}45%{transform:translate(calc(var(--dx) * .45),calc(var(--dy) * .45 - 26px)) scale(1.14)}100%{transform:translate(0,0) scale(1);opacity:1}}
+@keyframes pf-swap-hide{0%,72%{opacity:0}100%{opacity:1}}
+[data-pf-swap="1"] > :not(.pf-fx){animation:pf-swap-hide .52s linear both}
 @keyframes pf-yell-glow{0%{opacity:0}18%{opacity:.85}100%{opacity:0}}
 @keyframes pf-yell-ring{0%{transform:scale(.55);opacity:.95}100%{transform:scale(1.3);opacity:0}}
 @keyframes pf-yell-orb{0%{transform:translate(var(--ox),var(--oy)) scale(.5);opacity:0}30%{opacity:1}100%{transform:translate(0,0) scale(1.1);opacity:0}}
@@ -124,6 +127,7 @@ export type BoardProps = {
   onDropZone: (zone: ZoneId, index?: number, pos?: DropPos) => void
   onSelect: (uid: string | null) => void
   onToggleRest: (uid: string) => void
+  onToggleReveal: (uid: string) => void // 手札・ホルダーのカードの、公開⇄非公開（右クリック）
   onFlip: (uid: string) => void
   onPreview: (card: DeckCard | null) => void
   onOpenZone: (zone: ZoneId) => void
@@ -226,10 +230,11 @@ type CardViewProps = {
   backCount?: number // 裏向きの山札の枚数（裏側の中央に、×41 のように出す）
   backRotate?: boolean // 横向きのゾーン（パワー）：枚数の文字を、まっすぐに直す
   dropZone?: { zone: ZoneId; index: number } // タッチでのドロップ先として、探せるようにする（手札の並べ替え）
+  rightClickReveal?: boolean // 右クリックで、公開⇄非公開を切り替える（手札・ホルダー）
 }
 
 // 盤面の上の、カード1枚。ドラッグで移動、ダブルクリック・右クリックでレスト（おやすみ）⇄アクティブ、クリックで選択・詳細の表示
-function CardView({ pc, w, h, selected, draggable, fit, style, p, onClickOverride, onDoubleClickOverride, dragItem, onDropOnCard, dropZone, backKey, backCount, backRotate }: CardViewProps) {
+function CardView({ pc, w, h, selected, draggable, fit, style, p, onClickOverride, onDoubleClickOverride, dragItem, onDropOnCard, dropZone, backKey, backCount, backRotate, rightClickReveal }: CardViewProps) {
   const lastTap = useRef(0) // タッチ：直前にタップした時刻（ダブルタップの判定）
   // レスト（90度回転）したとき、枠に収まるように縮小する
   const restScale = pc.rested && fit ? Math.min(fit.w / h, fit.h / w, 1) : 1
@@ -278,9 +283,11 @@ function CardView({ pc, w, h, selected, draggable, fit, style, p, onClickOverrid
       onContextMenu={(e) => {
         e.preventDefault()
         // 右クリックで、レスト（おやすみ）／アクティブを切り替える（裏返しは、選択中のカードの操作から）。長押しで切り替わってしまわないよう、タッチでは無効。山札・アーカイブなど、クリックで開く場所も対象外
-        if (!touch && !onClickOverride) p.onToggleRest(pc.uid)
+        if (touch) return
+        if (rightClickReveal) p.onToggleReveal(pc.uid) // 手札・ホルダー：右クリックで、公開⇄非公開
+        else if (!onClickOverride) p.onToggleRest(pc.uid)
       }}
-      title={pc.faceDown ? '裏向き' : `${pc.card.card_name}（クリックで詳細・ダブルクリック／ダブルタップ／右クリックで、おやすみ⇄アクティブ）`}
+      title={pc.faceDown ? '裏向き' : rightClickReveal ? `${pc.card.card_name}（クリックで詳細・右クリックで、公開⇄非公開）` : `${pc.card.card_name}（クリックで詳細・ダブルクリック／ダブルタップ／右クリックで、おやすみ⇄アクティブ）`}
       style={{
         width: w,
         height: h,
@@ -805,6 +812,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           fit={{ w: cw, h: ch }}
           p={p}
           dropZone={{ zone: id, index: i }}
+          rightClickReveal
           onDropOnCard={(e) => {
             e.preventDefault()
             e.stopPropagation()
@@ -827,6 +835,9 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
   const bloomFx = p.fx.find((f) => f.kind === 'bloom' && f.zone === id)
   const hitFx = p.fx.find((f) => f.kind === 'hit' && f.zone === id)
   const yellFx = p.fx.find((f) => f.kind === 'yell' && f.zone === id)
+  const swapFx = p.fx.find((f) => f.kind === 'swap' && f.to === id)
+  const swapFrom = swapFx && swapFx.kind === 'swap' ? parseZone(swapFx.from) : null
+  const swapDef = swapFrom ? ZONE_BY_KEY.get(swapFrom.key) : undefined
   return (
     <>
       <div
@@ -1047,6 +1058,25 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
             </div>
           )
         })()}
+        {/* ホロメンの場所が入れかわったときの演出：元の枠から、この枠へ、滑って動いてくる（そのあいだ、枠の中身は、隠しておく） */}
+        {swapFx && swapFx.kind === 'swap' && swapDef && (
+          <div key={swapFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 41, pointerEvents: 'none' }}>
+            <div
+              style={
+                {
+                  position: 'absolute',
+                  inset: 0,
+                  '--dx': `${swapDef.x + swapDef.w / 2 - (def.x + def.w / 2)}px`,
+                  '--dy': `${swapDef.y + swapDef.h / 2 - (def.y + def.h / 2)}px`,
+                  animation: 'pf-swap-in 0.52s cubic-bezier(.3,.7,.3,1) both',
+                  filter: 'drop-shadow(0 10px 14px rgba(0,0,0,0.6))',
+                } as CSSProperties
+              }
+            >
+              {swapFx.card.image_url ? <img src={swapFx.card.image_url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} /> : <div style={{ width: '100%', height: '100%', borderRadius: 10, background: '#26324f' }} />}
+            </div>
+          </div>
+        )}
         {/* エールがついたときの演出：エールの色の光が、広がって、きらきらが集まる */}
         {yellFx && yellFx.kind === 'yell' && (() => {
           const hexes = yellFx.cards.flatMap((c) => yellColors(c))

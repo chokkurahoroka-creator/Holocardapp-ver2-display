@@ -17,27 +17,40 @@ export const CHIP_INFO: Record<ChipKind, { label: string; color: string; name: s
 }
 
 type Props = {
-  compact: boolean // スマホ：文言を消して、アイコンを小さくする
+  compact: boolean // スマホ：文言を消して、アイコンを小さくして、1行にまとめる
   onDragStart: (item: DragItem) => void // マウスで、ドラッグを始めた
   onDragEnd: () => void
   onTouchDragStart: (e: ReactTouchEvent, item: DragItem, ghost: GhostSpec) => void // 指で、長押しして、ドラッグを始めた
   onTap: (chip: ChipKind) => void // タップ・クリック：そのチップを選ぶ（つけ先は、そのあと、ステージのホロメンをクリックして選ぶ。選んだあと、数値を打ち込む）
   pending: ChipKind | null // いま選んでいて、つけ先を選ぶのを待っているチップ
-  onRoll: (result: number) => void // サイコロの目が出た
+  onThrow: (n: number, from: { x: number; y: number }) => void // サイコロを投げた（投げるアニメーションを出す。出る目は、投げる前に決まっている）
+  onRoll: (result: number) => void // サイコロの目が確定した（着地した）
   hint: string
-  jankenMine: number | null // じゃんけん：自分が出した手（0:グー／1:チョキ／2:パー）。まだなら null
-  onJanken: (hand: number) => void
-  onLog?: () => void // スマホ：じゃんけんの右隣に、プレイログのボタンを出す
+  onJankenOpen: () => void // じゃんけんのモーダルを開く
+  jankenBadge: 'waiting' | 'oppReady' | null // じゃんけんのアイコンの印：waiting＝自分が出して、相手を待っている／oppReady＝相手が出した
+  onLog?: () => void // スマホ：プレイログのボタンを出す
   logOpen?: boolean
 }
 
 // サイコロの目の、点の位置（3×3のマス。左上から右へ、0〜8）
 const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }
+export const DICE_THROW_MS = 930 // 投げてから、着地するまで（このあとに、目が確定する）
 
-function Die({ size, onRoll }: { size: number; onRoll: (n: number) => void }) {
+function Pips({ value }: { value: number }) {
+  return (
+    <>
+      {Array.from({ length: 9 }, (_, i) => (
+        <span key={i} style={{ width: '62%', height: '62%', aspectRatio: '1', borderRadius: '50%', margin: 'auto', background: PIPS[value]!.includes(i) ? (value === 1 ? '#dc2626' : '#111827') : 'transparent' }} />
+      ))}
+    </>
+  )
+}
+
+function Die({ size, onThrow, onRoll }: { size: number; onThrow: (n: number, from: { x: number; y: number }) => void; onRoll: (n: number) => void }) {
   const [value, setValue] = useState(6)
   const [rolling, setRolling] = useState(false)
   const timers = useRef<number[]>([])
+  const ref = useRef<HTMLButtonElement>(null)
 
   useEffect(
     () => () => {
@@ -49,25 +62,27 @@ function Die({ size, onRoll }: { size: number; onRoll: (n: number) => void }) {
   const roll = () => {
     if (rolling) return
     setRolling(true)
-    playSound('dice') // 振った瞬間に、コロコロと鳴る（結果は、プレイログに残る）
+    playSound('dice') // 投げた瞬間に、コロコロと鳴る（結果は、プレイログに残る）
     const result = Math.floor(Math.random() * 6) + 1
-    // 出目をころころ変えてから、結果を出す
-    for (let i = 1; i <= 7; i++) timers.current.push(window.setTimeout(() => setValue(Math.floor(Math.random() * 6) + 1), i * 80))
+    const r = ref.current?.getBoundingClientRect()
+    onThrow(result, r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: window.innerWidth / 2, y: window.innerHeight - 60 }) // 画面の中央へ、投げる
+    // 手元のサイコロも、ころころ変える
+    for (let i = 1; i <= 8; i++) timers.current.push(window.setTimeout(() => setValue(Math.floor(Math.random() * 6) + 1), i * 100))
     timers.current.push(
       window.setTimeout(() => {
         setValue(result)
         setRolling(false)
         onRoll(result)
-      }, 680)
+      }, DICE_THROW_MS)
     )
   }
 
-  const pip = Math.max(5, Math.round(size * 0.16))
   return (
     <button
+      ref={ref}
       type="button"
       onClick={roll}
-      title="クリックでサイコロを振る"
+      title="クリックでサイコロを投げる"
       aria-label={`サイコロ（いまの目：${value}）`}
       className="shrink-0 select-none"
       style={{
@@ -85,10 +100,104 @@ function Die({ size, onRoll }: { size: number; onRoll: (n: number) => void }) {
         animation: rolling ? 'pf-die-roll 0.34s linear infinite' : undefined,
       }}
     >
-      {Array.from({ length: 9 }, (_, i) => (
-        <span key={i} style={{ width: pip, height: pip, borderRadius: '50%', margin: 'auto', background: PIPS[value]!.includes(i) ? (value === 1 ? '#dc2626' : '#111827') : 'transparent' }} />
-      ))}
+      <Pips value={value} />
     </button>
+  )
+}
+
+// ===== サイコロを投げるアニメーション（画面の中央へ、放物線を描いて飛んで、転がって、2回弾んで止まる） =====
+export type DiceThrow = { id: number; n: number; who: 'me' | 'opp'; from?: { x: number; y: number } }
+const DICE_CSS = `
+@keyframes pf-dice-fly{
+  0%{transform:translate(var(--sx),var(--sy)) rotate(0deg) scale(.3);opacity:0}
+  7%{opacity:1}
+  36%{transform:translate(calc(var(--sx) * .32),calc(var(--sy) * .32 - 17vh)) rotate(480deg) scale(1.1)}
+  62%{transform:translate(0,0) rotate(900deg) scale(1.3)}
+  73%{transform:translate(8px,-9vh) rotate(990deg) scale(1.26)}
+  84%{transform:translate(0,0) rotate(1050deg) scale(1.3)}
+  91%{transform:translate(-4px,-2.2vh) rotate(1070deg) scale(1.3)}
+  100%{transform:translate(0,0) rotate(1080deg) scale(1.3)}
+}
+@keyframes pf-dice-shadow{0%,50%{opacity:0;transform:scale(.4)}62%{opacity:.5;transform:scale(1)}73%{opacity:.25;transform:scale(.7)}84%,100%{opacity:.5;transform:scale(1)}}
+@keyframes pf-dice-pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.35);opacity:1}100%{transform:scale(1);opacity:1}}
+@keyframes pf-dice-out{0%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion: reduce){.pf-dice-motion{animation:none!important;opacity:1!important}}
+`
+
+function DiceThrowItem({ t, onDone }: { t: DiceThrow; onDone: (id: number) => void }) {
+  const [face, setFace] = useState(() => Math.floor(Math.random() * 6) + 1)
+  const [landed, setLanded] = useState(false)
+  useEffect(() => {
+    const spin = window.setInterval(() => setFace(Math.floor(Math.random() * 6) + 1), 90)
+    const land = window.setTimeout(() => {
+      window.clearInterval(spin)
+      setFace(t.n)
+      setLanded(true)
+    }, DICE_THROW_MS) // 着地（アニメーションの62%）の時刻に、目を確定する
+    const end = window.setTimeout(() => onDone(t.id), 2500)
+    return () => {
+      window.clearInterval(spin)
+      window.clearTimeout(land)
+      window.clearTimeout(end)
+    }
+  }, [t, onDone])
+  const vw = typeof window === 'undefined' ? 390 : window.innerWidth
+  const vh = typeof window === 'undefined' ? 800 : window.innerHeight
+  // 投げ始めの位置：自分＝サイコロのボタン／相手＝画面の上から
+  const sx = t.from ? t.from.x - vw / 2 : 0
+  const sy = t.from ? t.from.y - vh * 0.42 : -vh * 0.5
+  const size = Math.max(84, Math.min(130, Math.round(Math.min(vw, vh) * 0.22)))
+  const dur = DICE_THROW_MS / 0.62 / 1000 // 着地が、全体の62%になるように
+  return (
+    <div className="pf-dice-motion" style={{ position: 'fixed', inset: 0, zIndex: 95, pointerEvents: 'none', animation: `pf-dice-out 0.4s 2.1s both` }}>
+      <div style={{ position: 'absolute', left: '50%', top: '42%' }}>
+        <div className="pf-dice-motion" style={{ position: 'absolute', left: -size * 0.6, top: size * 0.55, width: size * 1.2, height: size * 0.28, borderRadius: '50%', background: 'rgba(0,0,0,0.6)', filter: 'blur(6px)', opacity: 0, animation: `pf-dice-shadow ${dur}s both` }} />
+        <div
+          className="pf-dice-motion"
+          style={
+            {
+              position: 'absolute',
+              left: -size / 2,
+              top: -size / 2,
+              width: size,
+              height: size,
+              '--sx': `${sx}px`,
+              '--sy': `${sy}px`,
+              borderRadius: Math.round(size * 0.21),
+              background: 'linear-gradient(145deg, #ffffff, #d9e2e6)',
+              border: '4px solid rgba(255,255,255,0.95)',
+              boxShadow: landed ? '0 0 30px #ffd76a, 0 8px 18px rgba(0,0,0,0.7)' : '0 8px 18px rgba(0,0,0,0.7)',
+              boxSizing: 'border-box',
+              padding: Math.round(size * 0.1),
+              display: 'grid',
+              gridTemplate: 'repeat(3, 1fr) / repeat(3, 1fr)',
+              animation: `pf-dice-fly ${dur}s cubic-bezier(.3,.1,.4,1) both`,
+            } as CSSProperties
+          }
+        >
+          <Pips value={face} />
+        </div>
+        {landed && (
+          <div className="pf-dice-motion" style={{ position: 'absolute', left: -size, width: size * 2, top: size * 0.95, textAlign: 'center', animation: 'pf-dice-pop 0.4s ease-out both' }}>
+            <span style={{ fontSize: Math.round(size * 0.5), fontWeight: 900, color: '#fff', WebkitTextStroke: '3px #92400e', paintOrder: 'stroke fill', textShadow: '0 0 16px #ffd76a, 0 4px 8px rgba(0,0,0,0.9)' }}>{t.n}</span>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#d7eef2', textShadow: '0 1px 4px rgba(0,0,0,0.9)' }}>{t.who === 'me' ? 'あなた' : '相手'}のサイコロ</div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function DiceThrowOverlay({ throws, onDone }: { throws: DiceThrow[]; onDone: (id: number) => void }) {
+  if (throws.length === 0) return null
+  return createPortal(
+    <>
+      <style>{DICE_CSS}</style>
+      {throws.map((t) => (
+        <DiceThrowItem key={t.id} t={t} onDone={onDone} />
+      ))}
+    </>,
+    document.body
   )
 }
 
@@ -111,30 +220,31 @@ function Divider() {
   return <div className="self-stretch xl:w-full w-px xl:h-px bg-[#143844] shrink-0" />
 }
 
-// チップ・サイコロ・じゃんけんの置き場。プレイフィールドとホルダーの間に、縦長に置く（狭い画面では、横長）。
-// チップをクリックして、ホロメンを選ぶ（ホロメンへドラッグでも）と、数値を打ち込む画面が開く。数値を入れると、そのホロメンに反映される
-export function DamageCounterStrip({ compact, pending, onDragStart, onDragEnd, onTouchDragStart, onTap, onRoll, hint, jankenMine, onJanken, onLog, logOpen }: Props) {
-  // アイコンの大きさは、すべてそろえる。スマホ（compact）は、全部が1段に収まるよう、画面の幅に合わせて小さくする
+// チップ・サイコロ・じゃんけんの置き場。プレイフィールドとホルダーの間に、縦長に置く（狭い画面・スマホでは、横長の1行）。
+// チップをクリックして、ホロメンを選ぶ（ホロメンへドラッグでも）と、数値を打ち込む画面が開く。数値を入れると、そのホロメンに反映される。
+// じゃんけんは、ひとつのアイコン（押すと、モーダルが開く）。サイコロとじゃんけんは、いちばん右（縦長のときは、いちばん下）に置く
+export function DamageCounterStrip({ compact, pending, onDragStart, onDragEnd, onTouchDragStart, onTap, onThrow, onRoll, hint, onJankenOpen, jankenBadge, onLog, logOpen }: Props) {
+  // アイコンの大きさは、すべてそろえる。スマホ（compact）は、全部が1行に収まるよう、画面の幅に合わせて小さくする
   const rootRef = useRef<HTMLElement>(null)
   const [fit, setFit] = useState(34)
   useEffect(() => {
     const el = rootRef.current
     if (!compact || !el) return
-    const count = 5 + 1 // 2段に並べる。いちばん長い、上の段のアイコンの数（チップ5個・サイコロ）
+    const count = 7 + (onLog ? 1 : 0) // チップ5個・サイコロ・じゃんけん（・ログ）
     const gap = 4
     const calc = () => {
       if (window.matchMedia('(min-width: 1280px)').matches) {
         setFit(40) // 広い画面では、縦に並べる
         return
       }
-      const w = el.clientWidth - 12 - (count + 1) * gap - 2
+      const w = el.clientWidth - 12 - (count - 1) * gap - 14 // 左右の余白・アイコンの間・グループの間の余白
       setFit(Math.max(26, Math.min(42, Math.floor(w / count)))) // 幅が足りないときは、これより小さくせず、横にスクロールする
     }
     calc()
     const ro = new ResizeObserver(calc)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [compact])
+  }, [compact, onLog])
   const size = compact ? fit : 40 // PC：小さくして、場所を取らないようにする
 
   const token = (chip: ChipKind) => {
@@ -165,18 +275,9 @@ export function DamageCounterStrip({ compact, pending, onDragStart, onDragEnd, o
     )
   }
 
-  const group = 'relative flex flex-row xl:flex-col items-center shrink-0 pt-3 ' + (compact ? 'gap-1' : 'gap-3')
-  const row = 'flex flex-row xl:flex-col items-center justify-center ' + (compact ? 'gap-1' : 'gap-3')
-
-  // 各グループの、左上の小さな文言
-  const tag = (text: string) => <span className="absolute left-0 top-0 hud-mono text-[8px] leading-none tracking-wider text-[#9fc3ca] pointer-events-none">{text}</span>
-
-  // じゃんけん：グー・チョキ・パー。自分が出した手に、枠をつける（互いが出すと、結果が出る）
-  const hands = [
-    { hand: 0, emoji: '✊', name: 'グー' },
-    { hand: 1, emoji: '✌️', name: 'チョキ' },
-    { hand: 2, emoji: '✋', name: 'パー' },
-  ]
+  // 各グループ（PC：左上に、小さな文言を出す。スマホ：1行に収めるため、文言なし）
+  const group = compact ? 'flex flex-row items-center gap-1 shrink-0' : 'relative flex flex-row xl:flex-col items-center shrink-0 pt-3 gap-3'
+  const tag = (text: string) => (compact ? null : <span className="absolute left-0 top-0 hud-mono text-[8px] leading-none tracking-wider text-[#9fc3ca] pointer-events-none">{text}</span>)
 
   return (
     <section
@@ -187,97 +288,82 @@ export function DamageCounterStrip({ compact, pending, onDragStart, onDragEnd, o
     >
       <style>{`@keyframes pf-die-roll{0%{transform:rotate(0) scale(1)}25%{transform:rotate(90deg) scale(1.08)}50%{transform:rotate(180deg) scale(1)}75%{transform:rotate(270deg) scale(1.08)}100%{transform:rotate(360deg) scale(1)}}@media (prefers-reduced-motion: reduce){button[aria-label^="サイコロ"]{animation:none!important}}`}</style>
 
-      {/* PC（広い画面）：縦2列にする（左の列：ダメージ・回復・サイコロ・パワーアップ・最大HP／右の列：クリア・じゃんけん）。狭い画面・スマホは、横に2段 */}
-      <div className={`flex flex-col xl:flex-row xl:items-start xl:justify-center ${compact ? 'gap-1 xl:gap-1' : 'gap-3'}`}>
-        {/* 1段目：ダメージ・回復・サイコロ・パワーアップ・最大HPアップ */}
-        <div className={row}>
-          <div className={group}>
-            {tag('DAMAGE')}
-            {token('damage')}
-            {token('heal')}
-          </div>
-
-          <Divider />
-
-          <div className={`${group} pt-3`}>
-            <Die size={size} onRoll={onRoll} />
-          </div>
-
-          <Divider />
-
-          <div className={group}>
-            {tag('BOOST')}
-            {token('power')}
-            {token('hp')}
-          </div>
+      <div className={`flex flex-row xl:flex-col items-center xl:justify-start ${compact ? 'gap-1.5 flex-nowrap' : 'gap-3 flex-wrap xl:flex-nowrap'}`}>
+        <div className={group}>
+          {tag('DAMAGE')}
+          {token('damage')}
+          {token('heal')}
         </div>
+        {!compact && <Divider />}
+        <div className={group}>
+          {tag('BOOST')}
+          {token('power')}
+          {token('hp')}
+        </div>
+        {!compact && <Divider />}
+        <div className={group}>
+          {tag('CLEAR')}
+          {token('clear')}
+        </div>
+        {!compact && <Divider />}
 
-        {/* 2段目：クリア・じゃんけん */}
-        <div className={row}>
-          <div className={group}>
-            {tag('CLEAR')}
-            {token('clear')}
-          </div>
-
-          <Divider />
-
-          <div className={group}>
-            {tag('JANKEN')}
-            {hands.map((h) => {
-              const picked = jankenMine === h.hand
-              return (
-                <button
-                  key={h.hand}
-                  type="button"
-                  onClick={() => onJanken(h.hand)}
-                  title={`じゃんけん：${h.name}（互いが出すと、結果が出ます。出したあとも、変えられます）`}
-                  aria-label={`じゃんけん ${h.name}`}
-                  aria-pressed={picked}
-                  className="grid place-items-center shrink-0 select-none"
-                  style={{
-                    width: size,
-                    height: size,
-                    borderRadius: '50%',
-                    background: 'radial-gradient(circle at 35% 30%, #ffffff 0%, #e2e8f0 60%, #cbd5e1 100%)',
-                    border: `3px solid ${picked ? '#4ce0e6' : 'rgba(255,255,255,0.92)'}`,
-                    boxShadow: picked ? '0 0 0 2px #4ce0e6, 0 3px 8px rgba(0,0,0,0.6)' : '0 3px 8px rgba(0,0,0,0.6)',
-                    boxSizing: 'border-box',
-                    fontSize: Math.round(size * 0.5),
-                    lineHeight: 1,
-                    padding: 0,
-                  }}
-                >
-                  {h.emoji}
-                </button>
-              )
-            })}
-            {onLog && (
-              <button
-                type="button"
-                onClick={onLog}
-                aria-expanded={logOpen}
-                aria-label="プレイログ"
-                title="プレイログを開く／閉じる"
-                className="grid place-items-center shrink-0 select-none"
-                style={{
-                  width: size,
-                  height: size,
-                  marginLeft: 4,
-                  borderRadius: 10,
-                  background: logOpen ? '#4ce0e6' : 'rgba(6,18,23,0.92)',
-                  color: logOpen ? '#04252a' : '#d7eef2',
-                  border: '3px solid #4ce0e6',
-                  boxSizing: 'border-box',
-                  fontSize: Math.max(10, Math.round(size * 0.32)),
-                  fontWeight: 800,
-                  lineHeight: 1,
-                  padding: 0,
-                }}
-              >
-                ログ
-              </button>
+        {/* サイコロとじゃんけん：いちばん右（縦長のときは、いちばん下）。スマホは、プレイログのボタンも、ここに並べる */}
+        <div className={`${group} ml-auto xl:ml-0`}>
+          {tag('PLAY')}
+          {onLog && (
+            <button
+              type="button"
+              onClick={onLog}
+              aria-expanded={logOpen}
+              aria-label="プレイログ"
+              title="プレイログを開く／閉じる"
+              className="grid place-items-center shrink-0 select-none"
+              style={{
+                width: size,
+                height: size,
+                borderRadius: 10,
+                background: logOpen ? '#4ce0e6' : 'rgba(6,18,23,0.92)',
+                color: logOpen ? '#04252a' : '#d7eef2',
+                border: '3px solid #4ce0e6',
+                boxSizing: 'border-box',
+                fontSize: Math.max(10, Math.round(size * 0.32)),
+                fontWeight: 800,
+                lineHeight: 1,
+                padding: 0,
+              }}
+            >
+              ログ
+            </button>
+          )}
+          <Die size={size} onThrow={onThrow} onRoll={onRoll} />
+          <button
+            type="button"
+            onClick={onJankenOpen}
+            title="じゃんけん（押すと、手を選ぶ画面が開きます）"
+            aria-label="じゃんけん"
+            className="relative grid place-items-center shrink-0 select-none"
+            style={{
+              width: size,
+              height: size,
+              borderRadius: '50%',
+              background: 'radial-gradient(circle at 35% 30%, #ffffff 0%, #e2e8f0 60%, #cbd5e1 100%)',
+              border: `3px solid ${jankenBadge ? '#4ce0e6' : 'rgba(255,255,255,0.92)'}`,
+              boxShadow: jankenBadge ? '0 0 0 2px #4ce0e6, 0 3px 8px rgba(0,0,0,0.6)' : '0 3px 8px rgba(0,0,0,0.6)',
+              boxSizing: 'border-box',
+              fontSize: Math.round(size * 0.5),
+              lineHeight: 1,
+              padding: 0,
+            }}
+          >
+            <span aria-hidden="true">✌️</span>
+            {jankenBadge && (
+              <span
+                aria-label={jankenBadge === 'oppReady' ? '相手が手を出しました' : '相手を待っています'}
+                className={jankenBadge === 'oppReady' ? 'animate-pulse' : ''}
+                style={{ position: 'absolute', top: -5, right: -5, width: 14, height: 14, borderRadius: '50%', background: jankenBadge === 'oppReady' ? '#ffb020' : '#4ce0e6', border: '2px solid #061217' }}
+              />
             )}
-          </div>
+          </button>
         </div>
       </div>
 

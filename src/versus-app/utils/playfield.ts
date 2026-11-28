@@ -807,6 +807,25 @@ export function detectHits(prev: PlayState, next: PlayState): HitEvent[] {
   return out
 }
 
+// ===== ステージの上で、ホロメンの場所が入れかわったことを見つける（入れかえ・バック移動など。盤面の変化から） =====
+export type UnitMoveEvent = { from: ZoneId; to: ZoneId; card: DeckCard }
+export function detectUnitMoves(prev: PlayState, next: PlayState): UnitMoveEvent[] {
+  const out: UnitMoveEvent[] = []
+  for (const side of ['me', 'opp'] as const) {
+    const base = (cards: PlayCard[]): string | undefined => unitParts(cards).holomen[0]?.uid // 枠の中の、いちばん下のホロメンで、同じユニットかを見分ける
+    const zones = STAGE_ZONE_KEYS.map((k) => zoneId(side, k))
+    for (const id of zones) {
+      if (prev[id] === next[id]) continue
+      const uid = base(next[id])
+      if (!uid) continue
+      const from = zones.find((z) => z !== id && base(prev[z]) === uid)
+      const top = unitParts(next[id]).top
+      if (from && base(prev[id]) !== uid && top) out.push({ from, to: id, card: top.card })
+    }
+  }
+  return out
+}
+
 // ===== エールが、ホロメンについたことを見つける（盤面の変化から。自分の操作も、相手の操作も、同じように見つかる） =====
 // 山札・手札・アーカイブなど、ステージの外から来たエール、または、別のホロメンから移ってきたエールを数える（ホロメンごと、ステージの別の枠へ移ったときは、数えない）
 export type YellAttachEvent = { zone: ZoneId; cards: DeckCard[] }
@@ -880,11 +899,16 @@ export function preparingSide(p: PrepState | null): Side | null {
   return p.step === 'first' ? p.first : p.step === 'second' ? flip(p.first) : null
 }
 
-// マリガン：手札を全てデッキに戻して、シャッフルして、引き直す。引く枚数は、1回目は7枚で、2回目からは、1回ごとに1枚ずつ少なくなる
+// マリガン：引く枚数は、何回目でも7枚。
+//   1回目：手札を全てデッキに戻して、シャッフルして、7枚を引き直す
+//   2回目以降：シャッフルせず、手札（7枚）を、デッキの下に戻して、デッキの上から、7枚を引き直す
 export const HAND_SIZE = 7
-export const mulliganDrawCount = (timesAfter: number): number => Math.max(1, HAND_SIZE - Math.max(0, timesAfter - 1))
-export function mulliganHand(state: PlayState, side: Side, n: number, rnd: () => number = Math.random): PlayState {
-  return drawCards(shuffleZone(returnHandToDeck(state, side), zoneId(side, 'deck'), rnd), side, n)
+export function mulliganHand(state: PlayState, side: Side, times: number, rnd: () => number = Math.random): PlayState {
+  const deck = zoneId(side, 'deck')
+  if (times <= 1) return drawCards(shuffleZone(returnHandToDeck(state, side), deck, rnd), side, HAND_SIZE)
+  let next = state
+  for (const c of state[zoneId(side, 'hand')]) next = moveCard(next, c.uid, deck, 0) // 0番目＝デッキの、いちばん下
+  return drawCards(next, side, HAND_SIZE)
 }
 
 // 準備の間に、2人の保存が重なったときの、混ぜ方。「先へ進んだ状態」を優先し、自分の側の項目は、自分のものを使う

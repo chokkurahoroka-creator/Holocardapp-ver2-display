@@ -33,9 +33,9 @@ import {
   calcArtDamage,
   drawToHandHolder,
   detectHits,
+  detectUnitMoves,
   detectYellAttaches,
   emptyBackZones,
-  mulliganDrawCount,
   mulliganHand,
   preparingSide,
   restedUnitZones,
@@ -96,7 +96,8 @@ import { PlayfieldBoard, type BoardProps, type ChipKind, type OshiSkill, dropAll
 import { CardPreview } from './CardPreview'
 import { CardEffects } from './CardEffects'
 import { DeckMenu, type DeckMenuAction } from './DeckMenu'
-import { CHIP_INFO, ChipButton, ChipDialog, CounterRow, DamageCounterStrip, SoundControl, type ChipSubmit } from './DamageCounterStrip'
+import { CHIP_INFO, ChipButton, ChipDialog, CounterRow, DamageCounterStrip, DiceThrowOverlay, SoundControl, type ChipSubmit, type DiceThrow } from './DamageCounterStrip'
+import { SkillCutIn, type SkillCut } from './SkillCutIn'
 import { PlayLogPanel } from './PlayLogPanel'
 import { VictoryModal } from './VictoryModal'
 import { TurnChangeBanner } from './TurnChangeBanner'
@@ -505,6 +506,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     if (!ev) return
     if (ev.kind === 'dice') {
       setMessage(`相手のサイコロ：${ev.n}`)
+      setDiceThrows((l) => [...l, { id: ++diceSeq.current, n: ev.n, who: 'opp' }]) // 相手も、サイコロを投げるアニメーションを出す
       pushLog([{ side: 'opp', kind: 'dice', text: `サイコロの目：${ev.n}` }]) // 相手のサイコロも、プレイログに残す
     }
     else if (ev.kind === 'janken') receiveJanken(ev.hand)
@@ -557,9 +559,9 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   const moveTargets = versus ? MOVE_TARGETS.filter((t) => t.id !== 'holder') : MOVE_TARGETS // 対戦中は、自分だけのホルダー（共有されない）は使わない
   // ms：演出を、盤面に出しておく時間。ブルームの演出は、相手の画面へは送らない（それぞれの画面で、盤面の変化から出す）
   const pushFx = (fx: PlayFxInput, emit = true, ms = 1300) => {
-    if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell') versus?.onEmit({ kind: 'fx', fx })
+    if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell' && fx.kind !== 'swap') versus?.onEmit({ kind: 'fx', fx })
     // エールが、ホロメンへ飛ぶときは、ついたときの音（yell）を鳴らすので、飛ぶ音は鳴らさない
-    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
+    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
     const id = ++fxSeq.current
     setFxList((l) => [...l, { ...fx, id }])
     window.setTimeout(() => setFxList((l) => l.filter((f) => f.id !== id)), ms)
@@ -809,6 +811,13 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     setState((s) => updateCard(s, uid, { revealed: !s[loc.zone][loc.index]!.revealed }))
     setMessage(now.revealed ? `${now.card.card_name}の公開をやめました` : `${now.card.card_name}を公開しました（相手に見えます）`)
   }
+  // 手札・ホルダーのカードを、右クリックしたとき：公開⇄非公開（対戦中の、自分のカードだけ）
+  const toggleRevealByRightClick = (uid: string) => {
+    if (!versus) return
+    const loc = findCard(state, uid)
+    if (!loc || (loc.zone !== zoneId('me', 'hand') && loc.zone !== zoneId('me', 'handHolder'))) return
+    toggleReveal(uid)
+  }
   const flip = (uid: string) => {
     const loc = findCard(state, uid)
     if (loc) setState((s) => updateCard(s, uid, { faceDown: !s[loc.zone][loc.index]!.faceDown }))
@@ -927,11 +936,10 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   const handlePrepMulligan = () => {
     if (!prep || !iAmPreparing || !prep.drawn.me) return
     const times = prep.mulligan.me + 1
-    const n = mulliganDrawCount(times)
-    pushFx({ kind: 'shuffle', zone: zoneId('me', 'deck') })
-    setState((s) => mulliganHand(s, 'me', n))
+    if (times === 1) pushFx({ kind: 'shuffle', zone: zoneId('me', 'deck') }) // 2回目以降は、シャッフルしない
+    setState((s) => mulliganHand(s, 'me', times))
     setPrep({ ...prep, mulligan: { ...prep.mulligan, me: times } })
-    setMessage(`マリガン（${times}回目）：手札を全てデッキに戻して、シャッフルして、${n}枚を引き直しました`)
+    setMessage(times === 1 ? `マリガン（1回目）：手札を全てデッキに戻して、シャッフルして、${HAND_SIZE}枚を引き直しました` : `マリガン（${times}回目）：手札${HAND_SIZE}枚を、デッキの下に戻して、${HAND_SIZE}枚を引き直しました`)
   }
   const handlePrepReady = () => {
     if (!prep || !iAmPreparing) return
@@ -1012,6 +1020,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       if (e.key !== 'Escape') return
       setPendingChip(null)
       setChipInput(null)
+      setJankenOpen(false)
       setAttack(null)
       setArtFrom(null)
       setResetMenu(null)
@@ -1286,10 +1295,36 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     if (casts.length > 0) setCastQueue((q) => [...q, ...casts.map((c) => ({ id: ++castSeq.current, card: c.card, who: versus ? (c.side === 'me' ? 'あなた' : '相手') : c.side === 'me' ? '自分' : '相手' }))])
     for (const b of detectBlooms(prev, state)) pushFx({ kind: 'bloom', zone: b.zone, stage: b.stage, label: b.label }, false, 1900)
     for (const h of detectHits(prev, state)) pushFx({ kind: 'hit', zone: h.zone, amount: h.amount }, false, 1100)
+    for (const m of detectUnitMoves(prev, state)) pushFx({ kind: 'swap', from: m.from, to: m.to, card: m.card }, false, 620) // ホロメンの、場所の入れかえ：滑って動く
     for (const y of detectYellAttaches(prev, state)) pushFx({ kind: 'yell', zone: y.zone, cards: y.cards }, false, 1300) // エールがついた：光と音（どの操作でついても、相手がつけても、出る）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state])
   const handleCastDone = useCallback((id: number) => setCastQueue((q) => q.filter((c) => c.id !== id)), [])
+
+  // ===== 推しスキル・SP推しスキルを使ったときの、カットイン（自分が使ったときも、相手が使ったときも、同じように出す） =====
+  const [cuts, setCuts] = useState<SkillCut[]>([])
+  const cutSeq = useRef(0)
+  const cutPrev = useRef(skillUsed)
+  const cutMountedAt = useRef(Date.now())
+  const handleCutDone = useCallback((id: number) => setCuts((q) => q.filter((c) => c.id !== id)), [])
+  useEffect(() => {
+    const prev = cutPrev.current
+    cutPrev.current = skillUsed
+    if (prev === skillUsed || Date.now() - cutMountedAt.current < 3000) return // 読み込み直後の、同期では出さない
+    const add: SkillCut[] = []
+    for (const side of ['me', 'opp'] as const) {
+      for (const which of ['oshi', 'sp'] as const) {
+        const key = `${side}:${which}`
+        if (prev[key] || !skillUsed[key]) continue // 使っていない状態から、使った状態になったときだけ
+        const sk = oshiSkills[side].find((x) => x.which === which)
+        const list = stateRef.current[zoneId(side, 'oshi')]
+        const oshi = list[list.length - 1]
+        add.push({ id: ++cutSeq.current, side, who: versus ? (side === 'me' ? 'あなた' : '相手') : side === 'me' ? '自分' : '相手', which, title: sk?.title ?? '', image: oshi?.card.image_url ?? undefined, oshiName: oshi?.card.card_name })
+      }
+    }
+    if (add.length > 0) setCuts((q) => [...q, ...add])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skillUsed])
 
   // ターンのボタン：リセットステップ終了 → ドロー／メインステップ終了 → パフォーマンスステップへ／パフォーマンスステップ終了 → ターンチェンジ。
   // ターンチェンジ：SUPPORT（旧ログ）のカードをアーカイブへ／相手のターン数を+1／相手のステージの警告マークを消す／盤面の背景（ターンを進める側が紺色）を入れ替える。次の側は、リセットステップから始まる
@@ -1384,6 +1419,11 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   // じゃんけん：互いが手を出したあとに、結果を出す（ひとりのときは、相手の手は、ランダム）
   const [jankenMine, setJankenMine] = useState<number | null>(null)
   const [jankenResult, setJankenResult] = useState<{ mine: number; theirs: number; outcome: 'win' | 'lose' | 'draw' } | null>(null)
+  const [jankenOpen, setJankenOpen] = useState(false) // じゃんけんのモーダル（チップ欄のアイコンから開く）
+  const [jankenOppReady, setJankenOppReady] = useState(false) // 相手が、先に手を出した
+  const [diceThrows, setDiceThrows] = useState<DiceThrow[]>([]) // 投げているサイコロ（自分・相手）
+  const diceSeq = useRef(0)
+  const handleDiceDone = useCallback((id: number) => setDiceThrows((l) => l.filter((t) => t.id !== id)), [])
   const jankenMineRef = useRef<number | null>(null)
   const jankenTheirsRef = useRef<number | null>(null)
   const jankenRound = useRef(0) // 準備のじゃんけんの、何回目か（あいこで、増える。古い手を、取り違えないため）
@@ -1395,6 +1435,8 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     jankenMineRef.current = null
     jankenTheirsRef.current = null
     setJankenMine(null)
+    setJankenOppReady(false)
+    if (!prep) setJankenOpen(true) // 準備のあとの、じゃんけん：結果を、モーダルに出す
     const outcome = mine === theirs ? 'draw' : (mine - theirs + 3) % 3 === 2 ? 'win' : 'lose' // グー>チョキ>パー>グー
     setJankenResult({ mine, theirs, outcome })
     setMessage(`じゃんけん：自分 ${JANKEN[mine]} ／ 相手 ${JANKEN[theirs]} → ${outcome === 'win' ? '自分の勝ち' : outcome === 'lose' ? '相手の勝ち' : 'あいこ'}`)
@@ -1410,7 +1452,11 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     if (prep?.step === 'janken' && Math.floor(wireHand / 3) < jankenRound.current) return // 前の回の手（遅れて届いた）は、無視する
     jankenTheirsRef.current = hand
     if (jankenMineRef.current !== null) revealJanken()
-    else setMessage('相手が、じゃんけんの手を出しました。あなたも、手を出してください')
+    else {
+      setJankenOppReady(true)
+      if (!prep) setJankenOpen(true) // 相手が出したら、こちらにも、モーダルを開く
+      setMessage('相手が、じゃんけんの手を出しました。あなたも、手を出してください')
+    }
   }
   const pickJanken = (hand: number) => {
     playSound('janken')
@@ -1616,7 +1662,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
 
   // 盤面（PlayfieldBoard）へ渡す処理。盤面は、データが変わったときだけ描き直す（メモ化）ので、渡す関数は変わらないものにして、
   // 呼ばれたときに、そのときの最新の処理（boardHandlers.current）を呼ぶ。これで、古い盤面を見た処理が呼ばれることはない
-  type BoardHandlers = Pick<BoardProps, 'onTurnChange' | 'onToggleFirst' | 'onHandReturnAll' | 'onHandSort' | 'onInspect' | 'onToggleSkill' | 'onDragStart' | 'onDeckMenu' | 'onTouchDragStart' | 'onDragEnd' | 'onDragOverZone' | 'onDropZone' | 'onZoneTap' | 'onSelect' | 'onToggleRest' | 'onFlip' | 'onPreview' | 'onOpenZone' | 'onPickZone'>
+  type BoardHandlers = Pick<BoardProps, 'onTurnChange' | 'onToggleFirst' | 'onHandReturnAll' | 'onHandSort' | 'onInspect' | 'onToggleSkill' | 'onDragStart' | 'onDeckMenu' | 'onTouchDragStart' | 'onDragEnd' | 'onDragOverZone' | 'onDropZone' | 'onZoneTap' | 'onSelect' | 'onToggleRest' | 'onToggleReveal' | 'onFlip' | 'onPreview' | 'onOpenZone' | 'onPickZone'>
   const boardHandlers = useRef<BoardHandlers | null>(null)
   useEffect(() => {
     const handlers: BoardHandlers = {
@@ -1641,6 +1687,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       onZoneTap: handleZoneTap,
       onSelect: handleSelect,
       onToggleRest: toggleRest,
+      onToggleReveal: toggleRevealByRightClick,
       onFlip: flip,
       onPreview: setPreview,
       onOpenZone: (z) => {
@@ -1652,7 +1699,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     // エールステップ中は、エールをつける操作（onPickZone）と、カードの確認（onPreview・onInspect）だけ、できる
     const blocked = () => setMessage(YELL_LOCK_MSG)
     boardHandlers.current = yellLock
-      ? { ...handlers, onToggleFirst: blocked, onHandReturnAll: blocked, onHandSort: blocked, onToggleSkill: blocked, onDragStart: () => {}, onTouchDragStart: () => {}, onDeckMenu: blocked, onDropZone: blocked, onZoneTap: blocked, onSelect: () => {}, onToggleRest: blocked, onFlip: blocked, onOpenZone: blocked }
+      ? { ...handlers, onToggleFirst: blocked, onHandReturnAll: blocked, onHandSort: blocked, onToggleSkill: blocked, onDragStart: () => {}, onTouchDragStart: () => {}, onDeckMenu: blocked, onDropZone: blocked, onZoneTap: blocked, onSelect: () => {}, onToggleRest: blocked, onToggleReveal: blocked, onFlip: blocked, onOpenZone: blocked }
       : handlers
   })
   const stableBoardHandlers = useMemo<BoardHandlers>(
@@ -1672,6 +1719,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       onZoneTap: (zone) => boardHandlers.current!.onZoneTap(zone),
       onSelect: (uid) => boardHandlers.current!.onSelect(uid),
       onToggleRest: (uid) => boardHandlers.current!.onToggleRest(uid),
+      onToggleReveal: (uid) => boardHandlers.current!.onToggleReveal(uid),
       onFlip: (uid) => boardHandlers.current!.onFlip(uid),
       onPreview: (c) => boardHandlers.current!.onPreview(c),
       onOpenZone: (z) => boardHandlers.current!.onOpenZone(z),
@@ -1952,6 +2000,8 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       {/* ドローステップ：デッキを中央に出して、クリックで1枚引く（ターンを進める側の画面だけ） */}
       {canAct && turn.phase === 'draw' && bannerSeen === turn && bannerQueue.length === 0 && <DrawStepOverlay count={state[zoneId(stepSide, 'deck')].length} title={`${stepSide === 'me' ? myDisplayName : oppDisplayName}のドローステップ`} onDraw={handleDrawStep} onSkip={() => advancePhase('yell')} />}
       <SupportCastOverlay queue={castQueue} onDone={handleCastDone} />
+      <SkillCutIn cuts={cuts} onDone={handleCutDone} />
+      <DiceThrowOverlay throws={diceThrows} onDone={handleDiceDone} />
       {chipInput && (() => {
         const cards = state[chipInput.zone]
         const top = unitParts(cards).top
@@ -2064,27 +2114,30 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
         </>
       )}
 
-      {/* じゃんけんの結果（互いが手を出したあと） */}
-      {jankenResult && !prep &&
+      {/* じゃんけん：チップ欄のアイコンから開く。準備ステップのときと同じように、モーダルで手を選ぶ（互いが出すと、結果が出る） */}
+      {jankenOpen && !prep &&
         createPortal(
-          <div className="fixed inset-0 z-[96] grid place-items-center bg-black/55" onClick={() => setJankenResult(null)}>
-            <div className="hud-panel px-8 py-6 text-center" style={{ background: 'var(--hud-bg, #061217)' }}>
-              <div className="flex items-end justify-center gap-6">
-                <div>
-                  <div className="mb-1 text-xs text-[#9fc3ca]">自分</div>
-                  <div style={{ fontSize: 64, lineHeight: 1 }}>{['✊', '✌️', '✋'][jankenResult.mine]}</div>
-                  <div className="mt-1 text-xs text-[#d7eef2]">{JANKEN[jankenResult.mine]}</div>
-                </div>
-                <div className="pb-6 text-sm text-[#9fc3ca]">VS</div>
-                <div>
-                  <div className="mb-1 text-xs text-[#9fc3ca]">相手</div>
-                  <div style={{ fontSize: 64, lineHeight: 1 }}>{['✊', '✌️', '✋'][jankenResult.theirs]}</div>
-                  <div className="mt-1 text-xs text-[#d7eef2]">{JANKEN[jankenResult.theirs]}</div>
-                </div>
+          <div className="fixed inset-0 z-[96] grid place-items-center bg-black/60 p-4" onClick={() => setJankenOpen(false)}>
+            <div role="dialog" aria-modal="true" aria-label="じゃんけん" className="hud-panel w-full px-6 py-5 text-center" style={{ maxWidth: 360, background: 'var(--hud-bg, #061217)' }} onClick={(e) => e.stopPropagation()}>
+              <p className="mb-3 text-sm font-bold text-[#4ce0e6]">じゃんけん</p>
+              <div className="mb-3 flex justify-center gap-3">
+                {['✊', '✌️', '✋'].map((emoji, hand) => (
+                  <button key={hand} type="button" onClick={() => pickJanken(hand)} aria-label={JANKEN[hand]} aria-pressed={jankenMine === hand} className="grid place-items-center rounded-full" style={{ width: 84, height: 84, fontSize: 44, background: 'radial-gradient(circle at 35% 30%, #fff, #cbd5e1)', border: `4px solid ${jankenMine === hand ? '#4ce0e6' : 'rgba(255,255,255,0.9)'}`, boxShadow: jankenMine === hand ? '0 0 0 3px #4ce0e6' : '0 3px 8px rgba(0,0,0,0.6)' }}>
+                    {emoji}
+                  </button>
+                ))}
               </div>
-              <div className="mt-4 text-2xl font-bold" style={{ color: jankenResult.outcome === 'win' ? '#4ade80' : jankenResult.outcome === 'lose' ? '#f87171' : '#ffd76a' }}>
-                {jankenResult.outcome === 'win' ? '自分の勝ち！' : jankenResult.outcome === 'lose' ? '相手の勝ち' : 'あいこ'}
-              </div>
+              {jankenResult && (
+                <p className="mb-1 text-lg font-bold" style={{ color: jankenResult.outcome === 'win' ? '#4ade80' : jankenResult.outcome === 'lose' ? '#f87171' : '#ffd76a' }}>
+                  {['✊', '✌️', '✋'][jankenResult.mine]} vs {['✊', '✌️', '✋'][jankenResult.theirs]}　{jankenResult.outcome === 'win' ? '自分の勝ち！' : jankenResult.outcome === 'lose' ? '相手の勝ち' : 'あいこ！もう一度'}
+                </p>
+              )}
+              <p className="text-xs text-[#9fc3ca]" title="出したあとも、手は変えられます">
+                {jankenMine !== null ? '相手を待っています…' : jankenOppReady ? '相手が手を出しました。あなたも選んでください' : '手を選んでください'}
+              </p>
+              <button type="button" className="btn-secondary mt-3" onClick={() => setJankenOpen(false)}>
+                閉じる
+              </button>
             </div>
           </div>,
           document.body
@@ -2252,13 +2305,14 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
             onDragEnd={clearDrag}
             onTouchDragStart={(e, item, ghost) => touchDrag.begin(e, item, ghost)}
             onTap={handleCounterTap}
+            onThrow={(n, from) => setDiceThrows((l) => [...l, { id: ++diceSeq.current, n, who: 'me', from }])}
             onRoll={(n) => {
               setMessage(`サイコロ：${n}`)
               pushLog([{ side: 'me', kind: 'dice', text: `サイコロの目：${n}` }]) // プレイログに、サイコロの結果を残す
               versus?.onEmit({ kind: 'dice', n })
             }}
-            jankenMine={jankenMine}
-            onJanken={pickJanken}
+            onJankenOpen={() => setJankenOpen(true)}
+            jankenBadge={jankenMine !== null ? 'waiting' : jankenOppReady ? 'oppReady' : null}
             onLog={isTouch ? () => {
               setDeckPanelOpen(false)
               setLogOpen((o) => !o)

@@ -25,6 +25,9 @@ export type SoundName =
   | 'turn' // ターンチェンジ
   | 'step' // ステップの推移
   | 'skill' // 推しスキル
+  | 'slide' // ホロメンの、場所の入れかえ
+  | 'cutin' // 推しスキルのカットイン
+  | 'cutinSp' // SP推しスキルのカットイン（より派手）
   | 'win' // 勝ち
   | 'lose' // 負け
 
@@ -249,12 +252,16 @@ const RECIPES: Record<SoundName, (c: AudioContext, t: number) => void> = {
     tone(c, t + 0.12, 784, 0.45, 'triangle', 0.1)
   },
   dice: (c, t) => {
-    for (let i = 0; i < 9; i++) {
-      const at = t + i * 0.065 + Math.random() * 0.02
+    // 投げる（ひゅっ）→ ころころ → 着地（どん）→ 小さく弾む（こつ）。画面の、サイコロの動きに合わせた長さ
+    noise(c, t, 0.25, 0.14, 'bandpass', 500, 2200, 1.2)
+    for (let i = 0; i < 10; i++) {
+      const at = t + 0.3 + i * 0.06 + Math.random() * 0.02
       noise(c, at, 0.04, 0.2, 'bandpass', 1400 + Math.random() * 1800, undefined, 2)
       tone(c, at, 320 + Math.random() * 260, 0.04, 'square', 0.04)
     }
-    tone(c, t + 0.62, 140, 0.1, 'sine', 0.22, 90)
+    tone(c, t + 0.93, 140, 0.12, 'sine', 0.3, 80)
+    noise(c, t + 0.93, 0.06, 0.2, 'lowpass', 900)
+    tone(c, t + 1.2, 180, 0.08, 'sine', 0.16, 110)
   },
   janken: (c, t) => {
     tone(c, t, 1000, 0.09, 'sine', 0.16)
@@ -274,6 +281,28 @@ const RECIPES: Record<SoundName, (c: AudioContext, t: number) => void> = {
     tone(c, t, 330, 0.35, 'sawtooth', 0.08, 880)
     ;[880, 1175, 1568].forEach((f, i) => tone(c, t + 0.18 + i * 0.07, f, 0.3, 'sine', 0.1))
   },
+  slide: (c, t) => {
+    noise(c, t, 0.3, 0.16, 'bandpass', 900, 2600, 1.1)
+    tone(c, t + 0.28, 260, 0.1, 'sine', 0.14, 160)
+  },
+  cutin: (c, t) => {
+    // どん！と低く鳴って、鋭い音が走り、決めの和音が響く
+    tone(c, t, 90, 0.5, 'sine', 0.4, 45)
+    noise(c, t, 0.35, 0.3, 'bandpass', 400, 4500, 0.9)
+    tone(c, t + 0.1, 220, 0.4, 'sawtooth', 0.1, 1100)
+    ;[392, 494, 587, 784].forEach((f, i) => tone(c, t + 0.42 + i * 0.03, f, 0.9, 'sawtooth', 0.07))
+    tone(c, t + 0.42, 1568, 0.7, 'sine', 0.08)
+  },
+  cutinSp: (c, t) => {
+    // さらに重く、長く、きらびやかに（必殺技）
+    tone(c, t, 70, 0.9, 'sine', 0.5, 35)
+    noise(c, t, 0.6, 0.38, 'bandpass', 300, 6000, 0.8)
+    tone(c, t + 0.05, 180, 0.7, 'sawtooth', 0.12, 1800)
+    noise(c, t + 0.45, 0.2, 0.4, 'lowpass', 1800, 200)
+    tone(c, t + 0.45, 110, 0.5, 'sine', 0.45, 50)
+    ;[330, 415, 494, 659, 988].forEach((f, i) => tone(c, t + 0.5 + i * 0.05, f, 1.3, 'sawtooth', 0.07))
+    ;[1319, 1760, 2093].forEach((f, i) => tone(c, t + 0.7 + i * 0.1, f, 0.9, 'sine', 0.09))
+  },
   win: (c, t) => {
     ;[523, 659, 784, 1047].forEach((f, i) => tone(c, t + i * 0.14, f, 0.34, 'triangle', 0.2))
     ;[523, 659, 784, 1047].forEach((f) => tone(c, t + 0.6, f, 0.8, 'sine', 0.09))
@@ -284,7 +313,7 @@ const RECIPES: Record<SoundName, (c: AudioContext, t: number) => void> = {
 }
 
 // 同じ音が、連続で鳴りすぎないよう、間隔をあける（盤面を一度に読み込んだときなど）
-const MIN_GAP_MS: Partial<Record<SoundName, number>> = { move: 90, rest: 90, reveal: 120, power: 120, hit: 150, fly: 120, yell: 120, shuffle: 400, chip: 60 }
+const MIN_GAP_MS: Partial<Record<SoundName, number>> = { slide: 150, move: 90, rest: 90, reveal: 120, power: 120, hit: 150, fly: 120, yell: 120, shuffle: 400, chip: 60 }
 const lastAt: Partial<Record<SoundName, number>> = {}
 
 export function playSound(name: SoundName): void {
@@ -312,7 +341,6 @@ export function soundsForLog(kinds: string[], opts?: { oppOnlyDice?: boolean }):
   const out: SoundName[] = []
   if (set.has('turn')) out.push('turn')
   else if (set.has('step')) out.push('step')
-  if (set.has('skill')) out.push('skill')
   if (set.has('dice') && !opts?.oppOnlyDice) out.push('dice')
   if (set.has('power')) out.push('power')
   if (set.has('reveal')) out.push('reveal')

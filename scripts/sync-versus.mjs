@@ -32,6 +32,7 @@ const FILES = [
   'components/PrepFlow.tsx',
   'components/PlayfieldBoard.tsx',
   'components/PlayfieldPanel.tsx',
+  'components/SkillCutIn.tsx',
   'components/SupportCastOverlay.tsx',
   'components/TurnChangeBanner.tsx',
   'components/VictoryModal.tsx',
