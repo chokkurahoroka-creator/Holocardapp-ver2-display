@@ -33,6 +33,7 @@ import {
   calcArtDamage,
   drawToHandHolder,
   detectHits,
+  detectLifeLoss,
   detectUnitMoves,
   detectYellAttaches,
   emptyBackZones,
@@ -558,10 +559,13 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
 
   const moveTargets = versus ? MOVE_TARGETS.filter((t) => t.id !== 'holder') : MOVE_TARGETS // 対戦中は、自分だけのホルダー（共有されない）は使わない
   // ms：演出を、盤面に出しておく時間。ブルームの演出は、相手の画面へは送らない（それぞれの画面で、盤面の変化から出す）
+  const fxBusyUntil = useRef(0) // エールがつく演出が、終わる時刻
   const pushFx = (fx: PlayFxInput, emit = true, ms = 1300) => {
-    if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell' && fx.kind !== 'swap') versus?.onEmit({ kind: 'fx', fx })
+    if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell' && fx.kind !== 'swap' && fx.kind !== 'life') versus?.onEmit({ kind: 'fx', fx })
+    // エールがつく演出が、いつ終わるか（ステップの帯は、それが終わってから出す）
+    if (fx.kind === 'yell' || fx.kind === 'fly') fxBusyUntil.current = Math.max(fxBusyUntil.current, Date.now() + ms)
     // エールが、ホロメンへ飛ぶときは、ついたときの音（yell）を鳴らすので、飛ぶ音は鳴らさない
-    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
+    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'life' ? 'life' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
     const id = ++fxSeq.current
     setFxList((l) => [...l, { ...fx, id }])
     window.setTimeout(() => setFxList((l) => l.filter((f) => f.id !== id)), ms)
@@ -1295,6 +1299,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     if (casts.length > 0) setCastQueue((q) => [...q, ...casts.map((c) => ({ id: ++castSeq.current, card: c.card, who: versus ? (c.side === 'me' ? 'あなた' : '相手') : c.side === 'me' ? '自分' : '相手' }))])
     for (const b of detectBlooms(prev, state)) pushFx({ kind: 'bloom', zone: b.zone, stage: b.stage, label: b.label }, false, 1900)
     for (const h of detectHits(prev, state)) pushFx({ kind: 'hit', zone: h.zone, amount: h.amount }, false, 1100)
+    for (const l of detectLifeLoss(prev, state)) pushFx({ kind: 'life', zone: l.zone, amount: l.amount }, false, 1300) // ライフが減った：赤い光・割れたハート・音
     for (const m of detectUnitMoves(prev, state)) pushFx({ kind: 'swap', from: m.from, to: m.to, card: m.card }, false, 620) // ホロメンの、場所の入れかえ：滑って動く
     for (const y of detectYellAttaches(prev, state)) pushFx({ kind: 'yell', zone: y.zone, cards: y.cards }, false, 1300) // エールがついた：光と音（どの操作でついても、相手がつけても、出る）
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1610,13 +1615,15 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   const bannerPrev = useRef(turn)
   const [bannerSeen, setBannerSeen] = useState(turn) // 帯を出すかどうかの判断が済んだ、いちばん新しいターンの状態（ドローの表示は、帯のあとにするため）
   const bannerSeq = useRef(0)
+  const bannerTimers = useRef<number[]>([])
   const STEP_BANNER: Record<TurnPhase, [string, string]> = { reset: ['RESET STEP', 'リセットステップ'], draw: ['DRAW STEP', 'ドローステップ'], yell: ['YELL STEP', 'エールステップ'], main: ['MAIN STEP', 'メインステップ'], performance: ['PERFORMANCE STEP', 'パフォーマンスステップ'] }
   useEffect(() => {
     const prev = bannerPrev.current
     bannerPrev.current = turn
-    setBannerSeen(turn)
-    if (prev === turn) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (prev === turn || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setBannerSeen(turn)
+      return
+    }
     const who = turn.active === 'me' ? myDisplayName : oppDisplayName
     const added: Banner[] = []
     const turnChange = prev.active !== turn.active && turn.me + turn.opp - (prev.me + prev.opp) === 1
@@ -1628,15 +1635,36 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       const [label, title] = STEP_BANNER[turn.phase]
       added.push({ id: ++bannerSeq.current, side: turn.active, label, title, sub: `${who}のターン`, fast: true, step: true })
     }
-    if (added.length === 0) return
-    // ステップの帯は、順番待ちの間に、何度も進んだときは、古い待ちを捨てる（いまの1つだけ、あとに出す）
-    setBannerQueue((q) => {
-      const [head, ...rest] = q
-      const keep = rest.filter((b) => !b.step || added.every((a) => !a.step))
-      return [...(head ? [head] : []), ...keep, ...added].slice(0, 6)
-    })
+    if (added.length === 0) {
+      setBannerSeen(turn)
+      return
+    }
+    const show = () => {
+      // ステップの帯は、順番待ちの間に、何度も進んだときは、古い待ちを捨てる（いまの1つだけ、あとに出す）
+      setBannerQueue((q) => {
+        const [head, ...rest] = q
+        const keep = rest.filter((b) => !b.step || added.every((a) => !a.step))
+        return [...(head ? [head] : []), ...keep, ...added].slice(0, 6)
+      })
+      setBannerSeen(turn)
+    }
+    // エールをつけた演出（光・飛んでいくエール）が終わってから、次のステップへの帯を出す
+    // （待っている間に、名前の更新などで、この処理が再実行されても、待ちは取り消さない。取り消すのは、画面を閉じるときだけ）
+    bannerTimers.current.push(
+      window.setTimeout(() => {
+        const wait = Math.max(0, fxBusyUntil.current - Date.now())
+        if (wait > 0) bannerTimers.current.push(window.setTimeout(show, wait))
+        else show()
+      }, 40)
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turn, myDisplayName, oppDisplayName])
+  useEffect(
+    () => () => {
+      bannerTimers.current.forEach((t) => window.clearTimeout(t))
+    },
+    []
+  )
   const closeTurnBanner = useCallback(() => setBannerQueue((q) => q.slice(1)), [])
   // ターンが終わったとき（ターンを進める側が替わったとき）：公開中のカード・推しスキルを、リセットする（SP推しスキルは、1ゲームに1回なので、リセットしない）。
   //   対戦中は、自分の分だけ（相手の分は、相手の画面で、同じように行われる）。1人用は、両方の分

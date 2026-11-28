@@ -66,7 +66,52 @@ export function SkillCutIn({ cuts, onDone }: { cuts: SkillCut[]; onDone: (id: nu
   const vars = { '--from': `${dir * -120}vw`, '--dir': dir, '--rot': `${dir * -5}deg`, '--skew': `${dir * -8}deg` } as CSSProperties
   const fullAnim = (name: string, extra = ''): CSSProperties => ({ animation: `${name} ${dur}s ${extra} both` })
   const impact = dur * 0.17 // カードが決まって、衝撃が出る時刻（秒）
-  const titleSize = `clamp(30px, ${sp ? 9 : 8}vw, ${sp ? 112 : 96}px)`
+
+  // ===== 大きさは、画面の大きさから、はみ出さないように計算する（PCで見切れないように、すべて、画面の内側に収める） =====
+  const vw = typeof window === 'undefined' ? 1280 : window.innerWidth
+  const vh = typeof window === 'undefined' ? 720 : window.innerHeight
+  const narrow = vw < 720 || vh > vw // スマホ（縦長）：スキル名を、カードの下に置く
+  const margin = Math.round(Math.max(12, Math.min(vw, vh) * 0.05))
+  const titleText = cut.title || th.label
+  const len = Math.max(1, Array.from(titleText).length)
+  const maxTitlePx = sp ? 112 : 96
+  const labelPx = narrow ? 13 : Math.round(Math.max(13, Math.min(28, vh * 0.032)))
+  const namePx = narrow ? 12 : Math.round(Math.max(12, Math.min(22, vh * 0.026)))
+  // カードの大きさ
+  const cardH = narrow ? Math.round(Math.min(vh * 0.3, ((vw * 0.5) * 88) / 63)) : Math.round(Math.min(vh * 0.62, Math.max(230, vh * 0.5)))
+  const cardW = Math.round((cardH * 63) / 88)
+  // スキル名が使える横幅
+  const availW = narrow ? vw - margin * 2 : vw - margin * 2 - cardW - 28
+  // スキル名の大きさ：2行までに収まるように小さくする
+  const perLine = Math.ceil(len / 2)
+  const titlePx = Math.max(22, Math.min(maxTitlePx, Math.floor(availW / (perLine * 1.04)), Math.round(vh * 0.11)))
+  const titleLines = Math.min(3, Math.max(1, Math.ceil((len * titlePx * 1.04) / availW)))
+  const textH = labelPx + 10 + titleLines * Math.round(titlePx * 1.12) + 8 + namePx + 12
+  // 帯の高さ：中身（カード・スキル名）が、収まる高さにする
+  const needed = narrow ? cardH + 12 + textH + 36 : Math.max(textH + 40, Math.round(cardH * 0.82))
+  const bandH = Math.round(Math.min(vh * 0.9, Math.max(narrow ? 280 : 170, Math.min(needed, vh * 0.9))))
+
+  const card = (
+    <div style={{ flex: 'none', height: cardH, width: cardW, position: 'relative' }}>
+      <div className="sc-motion" style={{ width: '100%', height: '100%', borderRadius: 14, overflow: 'hidden', border: '4px solid #fff', background: '#0b1220', boxShadow: `0 0 36px ${th.glow}, 0 14px 40px rgba(0,0,0,0.8)`, ...fullAnim('sc-card-in', 'cubic-bezier(.2,.9,.3,1)') }}>
+        {cut.image ? <img src={cut.image} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <div style={{ display: 'grid', placeItems: 'center', height: '100%', color: '#fff', fontWeight: 800, padding: 8, textAlign: 'center' }}>{cut.oshiName ?? '推し'}</div>}
+      </div>
+    </div>
+  )
+  const textAlign = narrow ? 'center' : cut.side === 'me' ? 'right' : 'left'
+  const text = (
+    <div style={{ flex: narrow ? 'none' : 1, minWidth: 0, width: narrow ? '100%' : undefined, maxWidth: availW, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: narrow ? 'center' : cut.side === 'me' ? 'flex-end' : 'flex-start', textAlign, gap: 6 }}>
+      <span className="sc-motion" style={{ fontSize: labelPx, fontWeight: 900, letterSpacing: '0.28em', color: '#fff', textShadow: `0 0 12px ${th.b}, 0 2px 4px rgba(0,0,0,0.8)`, background: 'rgba(0,0,0,0.45)', padding: '2px 14px', borderRadius: 4, ...fullAnim('sc-label-in') }}>
+        {th.label}
+      </span>
+      <span className="sc-motion" style={{ fontSize: titlePx, lineHeight: 1.12, fontWeight: 900, color: '#fff', WebkitTextStroke: `${Math.max(3, Math.round(titlePx * 0.07))}px ${sp ? '#7f1d1d' : '#1e3a8a'}`, paintOrder: 'stroke fill', textShadow: `0 0 26px ${th.glow}, 0 6px 14px rgba(0,0,0,0.85)`, wordBreak: 'keep-all', overflowWrap: 'anywhere', maxWidth: '100%', ...fullAnim('sc-text-in', 'cubic-bezier(.16,1,.3,1)') }}>
+        {titleText}
+      </span>
+      <span className="sc-motion" style={{ fontSize: namePx, fontWeight: 800, color: '#fff', textShadow: '0 2px 6px rgba(0,0,0,0.9)', ...fullAnim('sc-label-in') }}>
+        {cut.who}の{cut.oshiName ? `　${cut.oshiName}` : ''}
+      </span>
+    </div>
+  )
 
   return createPortal(
     <div role="status" aria-live="polite" aria-label={`${cut.who}が${th.label}「${cut.title}」を使いました`} style={{ position: 'fixed', inset: 0, zIndex: 97, pointerEvents: 'none', overflow: 'hidden', ...vars }}>
@@ -93,18 +138,21 @@ export function SkillCutIn({ cuts, onDone }: { cuts: SkillCut[]; onDone: (id: nu
 
         {/* 透かしの大きな文字（SPだけ） */}
         {sp && (
-          <div className="sc-motion" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 'clamp(90px, 26vw, 360px)', fontWeight: 900, letterSpacing: '0.06em', color: th.glow, opacity: 0, WebkitTextStroke: '2px #fff', ...fullAnim('sc-mark') }}>
+          <div className="sc-motion" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 'clamp(70px, 22vmin, 300px)', fontWeight: 900, letterSpacing: '0.06em', color: th.glow, opacity: 0, WebkitTextStroke: '2px #fff', ...fullAnim('sc-mark') }}>
             SPECIAL
           </div>
         )}
 
-        {/* 斜めの帯 */}
-        <div style={{ position: 'absolute', left: '-10vw', right: '-10vw', top: '50%', height: 'clamp(150px, 34vh, 330px)', marginTop: 'calc(clamp(150px, 34vh, 330px) / -2)' }}>
+        {/* 斜めの帯（背景）と、その上の、カード・スキル名。中身は、画面の内側に収まるように、余白をとって置く */}
+        <div style={{ position: 'absolute', left: 0, right: 0, top: '50%', height: bandH, marginTop: -bandH / 2 }}>
           <div
             className="sc-motion"
             style={{
               position: 'absolute',
-              inset: 0,
+              left: '-10vw',
+              right: '-10vw',
+              top: 0,
+              bottom: 0,
               background: `linear-gradient(${cut.side === 'me' ? 100 : 260}deg, ${th.b} 0%, ${th.a} 55%, ${sp ? '#fff7ae' : '#ffffff'} 100%)`,
               borderTop: '5px solid #fff',
               borderBottom: '5px solid #fff',
@@ -117,24 +165,21 @@ export function SkillCutIn({ cuts, onDone }: { cuts: SkillCut[]; onDone: (id: nu
             <div className="sc-motion" style={{ position: 'absolute', top: 0, bottom: 0, width: '22%', background: 'linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.75), rgba(255,255,255,0))', animation: `sc-sheen ${sp ? 0.9 : 1.1}s ${(impact + 0.15).toFixed(2)}s ease-in-out ${sp ? 2 : 1} both` }} />
           </div>
 
-          {/* 推しホロメンのカード */}
-          <div style={{ position: 'absolute', top: '50%', [cut.side === 'me' ? 'left' : 'right']: '5vw', transform: 'translateY(-50%)', height: 'clamp(230px, 56vh, 520px)', aspectRatio: '63 / 88' }}>
-            <div className="sc-motion" style={{ width: '100%', height: '100%', borderRadius: 14, overflow: 'hidden', border: '4px solid #fff', background: '#0b1220', boxShadow: `0 0 36px ${th.glow}, 0 14px 40px rgba(0,0,0,0.8)`, ...fullAnim('sc-card-in', 'cubic-bezier(.2,.9,.3,1)') }}>
-              {cut.image ? <img src={cut.image} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <div style={{ display: 'grid', placeItems: 'center', height: '100%', color: '#fff', fontWeight: 800, padding: 8, textAlign: 'center' }}>{cut.oshiName ?? '推し'}</div>}
-            </div>
-          </div>
-
-          {/* スキルの名前 */}
-          <div style={{ position: 'absolute', top: 0, bottom: 0, [cut.side === 'me' ? 'right' : 'left']: '7vw', [cut.side === 'me' ? 'left' : 'right']: 'calc(5vw + clamp(165px, 40vh, 372px) + 24px)', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: cut.side === 'me' ? 'flex-end' : 'flex-start', textAlign: cut.side === 'me' ? 'right' : 'left', gap: 6 }}>
-            <span className="sc-motion" style={{ fontSize: 'clamp(13px, 3.2vw, 30px)', fontWeight: 900, letterSpacing: '0.28em', color: '#fff', textShadow: `0 0 12px ${th.b}, 0 2px 4px rgba(0,0,0,0.8)`, background: 'rgba(0,0,0,0.45)', padding: '2px 14px', borderRadius: 4, ...fullAnim('sc-label-in') }}>
-              {th.label}
-            </span>
-            <span className="sc-motion" style={{ fontSize: titleSize, lineHeight: 1.08, fontWeight: 900, color: '#fff', WebkitTextStroke: `clamp(3px, 0.6vw, 7px) ${sp ? '#7f1d1d' : '#1e3a8a'}`, paintOrder: 'stroke fill', textShadow: `0 0 26px ${th.glow}, 0 6px 14px rgba(0,0,0,0.85)`, wordBreak: 'keep-all', overflowWrap: 'anywhere', ...fullAnim('sc-text-in', 'cubic-bezier(.16,1,.3,1)') }}>
-              {cut.title || th.label}
-            </span>
-            <span className="sc-motion" style={{ fontSize: 'clamp(12px, 2.6vw, 24px)', fontWeight: 800, color: '#fff', textShadow: '0 2px 6px rgba(0,0,0,0.9)', ...fullAnim('sc-label-in') }}>
-              {cut.who}の{cut.oshiName ? `　${cut.oshiName}` : ''}
-            </span>
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              flexDirection: narrow ? 'column' : cut.side === 'me' ? 'row' : 'row-reverse',
+              alignItems: 'center',
+              justifyContent: narrow ? 'center' : 'flex-start',
+              gap: narrow ? 12 : 28,
+              padding: `0 ${margin}px`,
+              boxSizing: 'border-box',
+            }}
+          >
+            {card}
+            {text}
           </div>
         </div>
 

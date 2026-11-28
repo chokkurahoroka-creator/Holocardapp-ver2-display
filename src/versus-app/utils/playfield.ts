@@ -807,6 +807,28 @@ export function detectHits(prev: PlayState, next: PlayState): HitEvent[] {
   return out
 }
 
+// ===== ライフが減ったことを見つける（盤面の変化から。アーツ・チップ・手動のどれで減っても、相手の画面でも、見つかる） =====
+// デッキに戻っただけのとき（リセット・再戦）は、数えない
+export type LifeLossEvent = { zone: ZoneId; amount: number }
+export function detectLifeLoss(prev: PlayState, next: PlayState): LifeLossEvent[] {
+  const out: LifeLossEvent[] = []
+  for (const side of ['me', 'opp'] as const) {
+    const id = zoneId(side, 'life')
+    if (prev[id] === next[id] || next[id].length >= prev[id].length) continue
+    const now = new Set(next[id].map((c) => c.uid))
+    let lost = 0
+    for (const c of prev[id]) {
+      if (now.has(c.uid)) continue
+      const loc = findCard(next, c.uid)
+      const key = loc ? parseZone(loc.zone)?.key : undefined
+      if (key === 'deck' || key === 'yellDeck') continue
+      lost++
+    }
+    if (lost > 0 && lost <= 3) out.push({ zone: id, amount: lost })
+  }
+  return out
+}
+
 // ===== ステージの上で、ホロメンの場所が入れかわったことを見つける（入れかえ・バック移動など。盤面の変化から） =====
 export type UnitMoveEvent = { from: ZoneId; to: ZoneId; card: DeckCard }
 export function detectUnitMoves(prev: PlayState, next: PlayState): UnitMoveEvent[] {

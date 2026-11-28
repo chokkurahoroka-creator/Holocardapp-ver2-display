@@ -1,10 +1,17 @@
 // このファイルは、管理画面（horoka-admin）から、同期したコピーです。直接は、直さないでください（node scripts/sync-versus.mjs で、上書きされます）。直すときは、管理画面側のファイルを直して、同期してください。
+import { useEffect } from 'react'
 import type { Side } from '../utils/playfield'
+import { playSound } from '../utils/sound'
 
 // ターンチェンジの演出：画面の中心を、右から現れて、一瞬だけ中央で止まって、左へ消える（1回だけ。動かし続けない）
 // label：帯の上の小さな文字（既定：TURN CHANGE）。fast：ステップの推移のときの、短い（速い）動き
 export function TurnChangeBanner({ side, title, sub, label = 'TURN CHANGE', fast = false, onDone }: { side: Side; title: string; sub: string; label?: string; fast?: boolean; onDone: () => void }) {
   const accent = side === 'me' ? '#4ce0e6' : '#ff7066'
+  // 帯が出たときに、音を鳴らす：ターンの切りかわりは、自分のターン（明るい上昇音）と相手のターン（低い太鼓）で、はっきり違う音。ステップは、短い合図
+  const isTurn = label === 'TURN CHANGE' || label === 'TURN START'
+  useEffect(() => {
+    playSound(isTurn ? (side === 'me' ? 'turnMe' : 'turnOpp') : 'step')
+  }, [isTurn, side])
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-[45%] z-[115] -translate-y-1/2 overflow-hidden">
       <style>{`

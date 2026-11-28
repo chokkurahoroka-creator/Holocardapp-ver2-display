@@ -20,7 +20,7 @@ export type DragItem = NonNullable<PlayDrag>
 export type PickState = { zones: ZoneId[]; color: string; weak?: ZoneId[] } // weak：光らないが、クリックはできる枠（エールが足りないアーツを、確認のうえで使うホロメン）
 
 // アニメーション。shuffle: そのゾーンのカードをシャッフルする動き／down: ダメージで倒されたホロメンが、アーカイブへ飛んでいく動き
-export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
+export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'life'; zone: ZoneId; amount: number } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // life：ライフが減った（その枠が、赤く光って揺れ、割れたハートと「LIFE −n」が出る。盤面の変化から、それぞれの画面で出す）／ swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
 export type PlayFx = PlayFxInput & { id: number }
 
 const FX_CSS = `
@@ -46,6 +46,10 @@ const FX_CSS = `
 @keyframes pf-hit-shake{0%,100%{transform:translate(0,0)}15%{transform:translate(-14px,6px)}30%{transform:translate(12px,-6px)}45%{transform:translate(-10px,4px)}60%{transform:translate(8px,-4px)}75%{transform:translate(-4px,2px)}}
 @keyframes pf-hit-num{0%{transform:translateY(24px) scale(.4);opacity:0}18%{transform:translateY(0) scale(1.25);opacity:1}60%{transform:translateY(-8px) scale(1);opacity:1}100%{transform:translateY(-70px) scale(1);opacity:0}}
 @keyframes pf-hit-ring{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1.35);opacity:0}}
+@keyframes pf-life-flash{0%{opacity:0}12%{opacity:.9}100%{opacity:0}}
+@keyframes pf-life-heart{0%{transform:scale(.3);opacity:0}18%{transform:scale(1.55);opacity:1}32%{transform:scale(1.1)}46%{transform:scale(1.4)}70%{transform:scale(1.2) rotate(-7deg);opacity:1}100%{transform:scale(1.1) translateY(-26px) rotate(9deg);opacity:0}}
+@keyframes pf-life-shard{0%{transform:translate(0,0) rotate(0deg) scale(1);opacity:1}100%{transform:translate(var(--sx),var(--sy)) rotate(var(--sr)) scale(.35);opacity:0}}
+@keyframes pf-life-text{0%{transform:translateY(10px) scale(.6);opacity:0}25%{transform:translateY(0) scale(1.2);opacity:1}72%{opacity:1}100%{transform:translateY(-28px) scale(1);opacity:0}}
 @keyframes pf-swap-in{0%{transform:translate(var(--dx),var(--dy)) scale(1.04);opacity:1}45%{transform:translate(calc(var(--dx) * .45),calc(var(--dy) * .45 - 26px)) scale(1.14)}100%{transform:translate(0,0) scale(1);opacity:1}}
 @keyframes pf-swap-hide{0%,72%{opacity:0}100%{opacity:1}}
 [data-pf-swap="1"] > :not(.pf-fx){animation:pf-swap-hide .52s linear both}
@@ -401,7 +405,9 @@ function YellIcon({ pc, size, left, z, p }: { pc: PlayCard; size: number; left: 
       }}
       onClick={(e) => {
         e.stopPropagation()
-        p.onPreview(card) // クリックで、このエールの詳細を表示する
+        // クリックで、このエールの詳細を表示する（スマホは、大きな詳細画面を開く）
+        if (p.touchMode) p.onInspect(card)
+        else p.onPreview(card)
       }}
       onContextMenu={(e) => e.preventDefault()}
       style={{
@@ -614,6 +620,11 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
                     }}
                     onClick={(e) => {
                       e.stopPropagation()
+                      // PC：カードを大きく表示して、詳細も切り替える／スマホ：詳細画面を開く
+                      if (p.touchMode) {
+                        p.onInspect(sp.card)
+                        return
+                      }
                       setOpenSup(open ? null : sp.uid)
                       p.onPreview(sp.card)
                     }}
@@ -650,6 +661,18 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
                   </div>
                 )
               })}
+              {/* スマホ：サポートの見える部分は細いので、タップできる範囲を、まわりに広げる（見た目は、変わらない） */}
+              {p.touchMode &&
+                sups.map((sp, i) => (
+                  <div
+                    key={`pad-${sp.uid}`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      p.onInspect(sp.card)
+                    }}
+                    style={{ position: 'absolute', left: w - 6 + supStripT, top: i * supStep - 8, width: 26, height: supCardW + 16, zIndex: 0, pointerEvents: p.moveMode ? 'none' : 'auto' }}
+                  />
+                ))}
               {openCard && (
                 <div
                   onClick={(e) => {
@@ -835,6 +858,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
   const bloomFx = p.fx.find((f) => f.kind === 'bloom' && f.zone === id)
   const hitFx = p.fx.find((f) => f.kind === 'hit' && f.zone === id)
   const yellFx = p.fx.find((f) => f.kind === 'yell' && f.zone === id)
+  const lifeFx = p.fx.find((f) => f.kind === 'life' && f.zone === id)
   const swapFx = p.fx.find((f) => f.kind === 'swap' && f.to === id)
   const swapFrom = swapFx && swapFx.kind === 'swap' ? parseZone(swapFx.from) : null
   const swapDef = swapFrom ? ZONE_BY_KEY.get(swapFrom.key) : undefined
@@ -892,7 +916,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           width: def.w,
           height: def.h,
           transition: def.key === 'hand' || def.key === 'handHolder' ? 'left 0.2s ease, width 0.2s ease, filter 0.3s ease' : 'filter 0.3s ease',
-          animation: hitFx ? 'pf-hit-shake 0.45s ease-out' : undefined, // ダメージを受けた枠は、揺れる
+          animation: hitFx || lifeFx ? 'pf-hit-shake 0.45s ease-out' : undefined, // ダメージを受けた枠・ライフが減った枠は、揺れる
           // ターンではないプレイヤーの、デッキ・エールデッキ・ホルダーは、灰色にする
           filter: grayedOut ? 'grayscale(1) brightness(0.72)' : undefined,
           boxSizing: 'border-box',
@@ -1054,6 +1078,46 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
                   <span style={{ fontSize: Math.round(big * 0.72), color: c.main, letterSpacing: 1 }}>{bloomFx.label}</span>
                   <span style={{ fontSize: Math.round(big), letterSpacing: 2 }}>BLOOM</span>
                 </div>
+              </div>
+            </div>
+          )
+        })()}
+        {/* ライフが減ったときの演出：枠が赤く光って揺れ、ハートが割れて、破片が飛び散り、「LIFE −n」が浮かぶ */}
+        {lifeFx && lifeFx.kind === 'life' && (() => {
+          const m = Math.min(def.w, def.h)
+          return (
+            <div key={lifeFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 44, pointerEvents: 'none' }}>
+              <div style={{ position: 'absolute', inset: 0, borderRadius: 12, background: 'radial-gradient(circle, rgba(255,255,255,0.7), rgba(239,68,68,0.75) 55%, rgba(127,29,29,0.5))', boxShadow: '0 0 34px 8px #ef4444', opacity: 0, animation: 'pf-life-flash 0.9s ease-out forwards' }} />
+              <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', transform: side === 'opp' ? 'rotate(180deg)' : undefined }}>
+                <div style={{ position: 'relative', display: 'grid', placeItems: 'center' }}>
+                  <span style={{ fontSize: Math.round(m * 0.55), lineHeight: 1, filter: 'drop-shadow(0 0 14px #ef4444)', animation: 'pf-life-heart 1.1s ease-out forwards', opacity: 0 }}>💔</span>
+                  {Array.from({ length: 10 }, (_, i) => {
+                    const a = (i / 10) * Math.PI * 2 + 0.3
+                    const dist = m * (0.45 + (i % 3) * 0.12)
+                    return (
+                      <span
+                        key={i}
+                        style={
+                          {
+                            position: 'absolute',
+                            width: Math.round(m * 0.09),
+                            height: Math.round(m * 0.14),
+                            clipPath: 'polygon(50% 0, 100% 100%, 0 100%)',
+                            background: i % 2 === 0 ? '#ef4444' : '#fecaca',
+                            '--sx': `${Math.cos(a) * dist}px`,
+                            '--sy': `${Math.sin(a) * dist}px`,
+                            '--sr': `${(i % 2 ? 1 : -1) * (180 + i * 40)}deg`,
+                            animation: `pf-life-shard 0.8s ${0.12 + (i % 4) * 0.03}s ease-out forwards`,
+                            opacity: 0,
+                          } as CSSProperties
+                        }
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+              <div style={{ position: 'absolute', left: 0, right: 0, bottom: '8%', display: 'flex', justifyContent: 'center', transform: side === 'opp' ? 'rotate(180deg)' : undefined }}>
+                <span style={{ fontSize: Math.min(40, Math.round(m * 0.24)), fontWeight: 900, color: '#fff', WebkitTextStroke: '2px #b91c1c', textShadow: '0 0 12px #ef4444, 0 3px 6px rgba(0,0,0,0.9)', animation: 'pf-life-text 1.2s ease-out forwards', opacity: 0, whiteSpace: 'nowrap' }}>LIFE −{lifeFx.amount}</span>
               </div>
             </div>
           )

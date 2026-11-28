@@ -22,7 +22,10 @@ export type SoundName =
   | 'cast' // サポートの発動
   | 'dice' // サイコロ
   | 'janken' // じゃんけん
-  | 'turn' // ターンチェンジ
+  | 'turn' // （旧）ターンチェンジ
+  | 'turnMe' // 自分のターンになった（明るく、上がる音）
+  | 'turnOpp' // 相手のターンになった（低い、2回の太鼓）
+  | 'life' // ライフが減った
   | 'step' // ステップの推移
   | 'skill' // 推しスキル
   | 'slide' // ホロメンの、場所の入れかえ
@@ -273,6 +276,34 @@ const RECIPES: Record<SoundName, (c: AudioContext, t: number) => void> = {
     tone(c, t + 0.18, 988, 0.7, 'sine', 0.2)
     tone(c, t + 0.18, 1976, 0.4, 'sine', 0.05)
   },
+  // 自分のターン：風を切る音のあとに、明るい3音が駆け上がって、和音が響く（はっきりと聞き取れる）
+  turnMe: (c, t) => {
+    noise(c, t, 0.28, 0.2, 'bandpass', 600, 3200, 1.1)
+    ;[784, 1047, 1319].forEach((f, i) => {
+      tone(c, t + 0.12 + i * 0.12, f, 0.34, 'triangle', 0.3)
+      tone(c, t + 0.12 + i * 0.12, f * 2, 0.2, 'sine', 0.08)
+    })
+    ;[523, 659, 784, 1047].forEach((f) => tone(c, t + 0.5, f, 0.9, 'sawtooth', 0.06))
+    tone(c, t + 0.5, 2093, 0.7, 'sine', 0.1)
+  },
+  // 相手のターン：低い太鼓が2回「ドン、ドン」と鳴って、下がる音で、相手に替わったことを知らせる
+  turnOpp: (c, t) => {
+    for (let i = 0; i < 2; i++) {
+      tone(c, t + i * 0.24, 130, 0.28, 'sine', 0.55, 55)
+      noise(c, t + i * 0.24, 0.1, 0.3, 'lowpass', 1500, 300)
+    }
+    tone(c, t + 0.5, 440, 0.45, 'triangle', 0.22, 330)
+    tone(c, t + 0.5, 220, 0.5, 'sawtooth', 0.08, 165)
+  },
+  // ライフが減った：ガラスが割れる鋭い音と、重い鼓動
+  life: (c, t) => {
+    noise(c, t, 0.16, 0.34, 'highpass', 4500)
+    tone(c, t, 1800, 0.18, 'square', 0.1, 500)
+    tone(c, t + 0.05, 90, 0.4, 'sine', 0.5, 45)
+    tone(c, t + 0.28, 80, 0.3, 'sine', 0.4, 45) // 鼓動（どくん、どくん）
+    tone(c, t + 0.3, 392, 0.5, 'triangle', 0.14, 262)
+    tone(c, t + 0.3, 330, 0.5, 'triangle', 0.1, 196)
+  },
   step: (c, t) => {
     tone(c, t, 740, 0.12, 'triangle', 0.14)
     tone(c, t + 0.07, 988, 0.14, 'triangle', 0.12)
@@ -313,7 +344,7 @@ const RECIPES: Record<SoundName, (c: AudioContext, t: number) => void> = {
 }
 
 // 同じ音が、連続で鳴りすぎないよう、間隔をあける（盤面を一度に読み込んだときなど）
-const MIN_GAP_MS: Partial<Record<SoundName, number>> = { slide: 150, move: 90, rest: 90, reveal: 120, power: 120, hit: 150, fly: 120, yell: 120, shuffle: 400, chip: 60 }
+const MIN_GAP_MS: Partial<Record<SoundName, number>> = { life: 250, slide: 150, move: 90, rest: 90, reveal: 120, power: 120, hit: 150, fly: 120, yell: 120, shuffle: 400, chip: 60 }
 const lastAt: Partial<Record<SoundName, number>> = {}
 
 export function playSound(name: SoundName): void {
@@ -339,8 +370,7 @@ export function playSound(name: SoundName): void {
 export function soundsForLog(kinds: string[], opts?: { oppOnlyDice?: boolean }): SoundName[] {
   const set = new Set(kinds)
   const out: SoundName[] = []
-  if (set.has('turn')) out.push('turn')
-  else if (set.has('step')) out.push('step')
+  // ターンチェンジ・ステップの音は、画面の帯が出るときに鳴らす（TurnChangeBanner）。ログからは鳴らさない
   if (set.has('dice') && !opts?.oppOnlyDice) out.push('dice')
   if (set.has('power')) out.push('power')
   if (set.has('reveal')) out.push('reveal')
