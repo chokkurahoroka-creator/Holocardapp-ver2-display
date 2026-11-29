@@ -245,7 +245,7 @@ export function diffSkillLog(prev: Record<string, boolean>, next: Record<string,
     if (next[key] !== true || prev[key] === true) continue
     const [side, which] = key.split(':') as [Side, string]
     if (side !== 'me' && side !== 'opp') continue
-    out.push({ side, kind: 'skill', text: which === 'sp' ? 'SP推しスキルを使用' : '推しスキルを使用' })
+    out.push({ side, kind: 'skill', text: which === 'sp' ? 'SP推しスキルを使用' : which === 'stage' ? '推しステージスキルを使用' : '推しスキルを使用' })
   }
   return out
 }

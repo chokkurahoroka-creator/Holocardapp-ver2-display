@@ -20,7 +20,7 @@ export type DragItem = NonNullable<PlayDrag>
 export type PickState = { zones: ZoneId[]; color: string; weak?: ZoneId[] } // weak：光らないが、クリックはできる枠（エールが足りないアーツを、確認のうえで使うホロメン）
 
 // アニメーション。shuffle: そのゾーンのカードをシャッフルする動き／down: ダメージで倒されたホロメンが、アーカイブへ飛んでいく動き
-export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'life'; zone: ZoneId; amount: number } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // life：ライフが減った（その枠が、赤く光って揺れ、割れたハートと「LIFE −n」が出る。盤面の変化から、それぞれの画面で出す）／ swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
+export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'life'; zone: ZoneId; amount: number } | { kind: 'stage'; zone: ZoneId; title: string } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // stage：推しステージスキルの発動（推しのカードの枠に、金色の光とリングが広がる。盤面の変化から、それぞれの画面で出す）／ life：ライフが減った（その枠が、赤く光って揺れ、割れたハートと「LIFE −n」が出る。盤面の変化から、それぞれの画面で出す）／ swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
 export type PlayFx = PlayFxInput & { id: number }
 
 const FX_CSS = `
@@ -46,6 +46,11 @@ const FX_CSS = `
 @keyframes pf-hit-shake{0%,100%{transform:translate(0,0)}15%{transform:translate(-14px,6px)}30%{transform:translate(12px,-6px)}45%{transform:translate(-10px,4px)}60%{transform:translate(8px,-4px)}75%{transform:translate(-4px,2px)}}
 @keyframes pf-hit-num{0%{transform:translateY(24px) scale(.4);opacity:0}18%{transform:translateY(0) scale(1.25);opacity:1}60%{transform:translateY(-8px) scale(1);opacity:1}100%{transform:translateY(-70px) scale(1);opacity:0}}
 @keyframes pf-hit-ring{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1.35);opacity:0}}
+@keyframes pf-stage-ring{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1.5);opacity:0}}
+@keyframes pf-stage-beam{0%{transform:rotate(var(--r)) scaleY(0);opacity:0}30%{opacity:1}100%{transform:rotate(var(--r)) scaleY(1);opacity:0}}
+@keyframes pf-stage-text{0%{transform:translateY(12px) scale(.6);opacity:0}25%{transform:translateY(0) scale(1.12);opacity:1}75%{opacity:1}100%{transform:translateY(-14px) scale(1);opacity:0}}
+@keyframes pf-stage-icon{0%{transform:scale(1)}30%{transform:scale(1.6) rotate(-12deg)}60%{transform:scale(1.2) rotate(8deg)}100%{transform:scale(1) rotate(0)}}
+@keyframes pf-stage-idle{0%,100%{box-shadow:0 0 0 0 rgba(255,215,106,.55)}50%{box-shadow:0 0 0 7px rgba(255,215,106,0)}}
 @keyframes pf-life-flash{0%{opacity:0}12%{opacity:.9}100%{opacity:0}}
 @keyframes pf-life-heart{0%{transform:scale(.3);opacity:0}18%{transform:scale(1.55);opacity:1}32%{transform:scale(1.1)}46%{transform:scale(1.4)}70%{transform:scale(1.2) rotate(-7deg);opacity:1}100%{transform:scale(1.1) translateY(-26px) rotate(9deg);opacity:0}}
 @keyframes pf-life-shard{0%{transform:translate(0,0) rotate(0deg) scale(1);opacity:1}100%{transform:translate(var(--sx),var(--sy)) rotate(var(--sr)) scale(.35);opacity:0}}
@@ -73,7 +78,7 @@ const BLOOM_STYLE: Record<BloomStage, { main: string; glow: string; sparks: numb
 export type DropPos = 'top' | 'bottom'
 
 // 推しホロメンカードの固有スキル（推しスキル／SP推しスキル）。カードの登録内容から作る
-export type OshiSkill = { which: 'oshi' | 'sp'; title: string; powerCost: string }
+export type OshiSkill = { which: 'oshi' | 'sp' | 'stage'; title: string; powerCost: string } // stage＝推しステージスキル（カードの右上のアイコンで、使ったかを示す）
 
 // そのゾーンに、ドラッグ中のものを置けるか。ダメージカウンターは、ホロメンのいる枠（推しを除く）にだけ置ける
 // ターンを進めている側の盤面に出す、4本の光るバー（上下左右）。両端は、矢じりのように尖らせる
@@ -124,8 +129,8 @@ export type BoardProps = {
   maxHeight?: number // 指定すると、盤面全体がこの高さに収まる大きさにする（PCで、全体が見えるように）
   fx: PlayFx[] // 再生中のアニメーション
   oshiSkills: Record<Side, OshiSkill[]> // 推しホロメンカードの固有スキル
-  skillUsed: Record<string, boolean> // 推しスキルを使ったか（キーは「me:oshi」「me:sp」など）
-  onToggleSkill: (side: Side, which: 'oshi' | 'sp') => void
+  skillUsed: Record<string, boolean> // 推しスキルを使ったか（キーは「me:oshi」「me:sp」「me:stage」など）
+  onToggleSkill: (side: Side, which: 'oshi' | 'sp' | 'stage') => void
   onDragEnd: () => void
   onDragOverZone: (zone: ZoneId | null, pos?: DropPos) => void
   onDropZone: (zone: ZoneId, index?: number, pos?: DropPos) => void
@@ -519,8 +524,11 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
   const cards = p.state[id]
   const grayedOut = p.turn.active !== side && (def.key === 'deck' || def.key === 'yellDeck')
   const blockedSlot = slotBlocked(p.state, id, null) // バックとコラボが5枚で、空いている枠は、使えない
-  const oshiSkills = def.key === 'oshi' && cards.length > 0 ? p.oshiSkills[side] : []
+  const allOshiSkills = def.key === 'oshi' && cards.length > 0 ? p.oshiSkills[side] : []
+  const oshiSkills = allOshiSkills.filter((sk) => sk.which !== 'stage') // 下に並べるボタン（推しスキル・SP推しスキル）
+  const stageSkill = allOshiSkills.find((sk) => sk.which === 'stage') // 推しステージスキル（右上のアイコン）
   const showSkills = oshiSkills.length > 0
+  const stageUsed = stageSkill ? p.skillUsed[`${side}:stage`] === true : false
   const allowed = dropAllowed(p.drag, id, p.state)
   const over = allowed && p.overZone === id
   const glowing = !!p.pick && p.pick.zones.includes(id) // 選んでもらう枠（光らせて、クリックで選べる）
@@ -859,6 +867,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
   const hitFx = p.fx.find((f) => f.kind === 'hit' && f.zone === id)
   const yellFx = p.fx.find((f) => f.kind === 'yell' && f.zone === id)
   const lifeFx = p.fx.find((f) => f.kind === 'life' && f.zone === id)
+  const stageFx = p.fx.find((f) => f.kind === 'stage' && f.zone === id)
   const swapFx = p.fx.find((f) => f.kind === 'swap' && f.to === id)
   const swapFrom = swapFx && swapFx.kind === 'swap' ? parseZone(swapFx.from) : null
   const swapDef = swapFrom ? ZONE_BY_KEY.get(swapFrom.key) : undefined
@@ -1082,6 +1091,20 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
             </div>
           )
         })()}
+        {/* 推しステージスキルの発動演出：推しのカードの枠に、金色のリング・光の筋・文字が広がる */}
+        {stageFx && stageFx.kind === 'stage' && (
+          <div key={stageFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 43, pointerEvents: 'none' }}>
+            <div style={{ position: 'absolute', inset: 0, borderRadius: 12, border: '6px solid #ffd76a', boxShadow: '0 0 30px #ffd76a, inset 0 0 30px rgba(255,215,106,0.6)', opacity: 0, animation: 'pf-stage-ring 0.9s ease-out forwards' }} />
+            <div style={{ position: 'absolute', inset: 0, borderRadius: 12, border: '4px solid #fff', opacity: 0, animation: 'pf-stage-ring 0.9s 0.15s ease-out forwards' }} />
+            {Array.from({ length: 12 }, (_, i) => (
+              <span key={i} style={{ position: 'absolute', left: '50%', top: '50%', width: 6, height: '70%', marginLeft: -3, transformOrigin: '50% 0', background: 'linear-gradient(180deg, #fff7ae, rgba(255,215,106,0))', borderRadius: 3, '--r': `${i * 30}deg`, animation: `pf-stage-beam 0.9s ${i % 2 ? 0.05 : 0}s ease-out forwards`, opacity: 0 } as CSSProperties} />
+            ))}
+            <div style={{ position: 'absolute', left: 0, right: 0, top: '38%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, transform: side === 'opp' ? 'rotate(180deg)' : undefined, animation: 'pf-stage-text 1.5s ease-out forwards', opacity: 0 }}>
+              <span style={{ fontSize: Math.min(34, Math.round(def.w * 0.16)), fontWeight: 900, color: '#fff', WebkitTextStroke: '2px #b45309', letterSpacing: 2, textShadow: '0 0 14px #ffd76a, 0 3px 6px rgba(0,0,0,0.9)', whiteSpace: 'nowrap' }}>STAGE SKILL</span>
+              {stageFx.title && <span style={{ maxWidth: def.w - 16, fontSize: Math.min(22, Math.round(def.w * 0.1)), fontWeight: 800, color: '#fff', textShadow: '0 2px 6px rgba(0,0,0,0.95)', textAlign: 'center', lineHeight: 1.15 }}>{stageFx.title}</span>}
+            </div>
+          </div>
+        )}
         {/* ライフが減ったときの演出：枠が赤く光って揺れ、ハートが割れて、破片が飛び散り、「LIFE −n」が浮かぶ */}
         {lifeFx && lifeFx.kind === 'life' && (() => {
           const m = Math.min(def.w, def.h)
@@ -1255,6 +1278,50 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           {def.key === 'collab' ? 'Collabo' : def.key === 'center' ? 'Center' : 'Oshi'}
         </span>
       )}
+      {/* 推しステージスキルを持つ推しホロメン：カードの右上に、使ったかどうかのアイコンを出す（クリックで、使用済み⇄未使用）。使用済みは、灰色にして、チェックを付ける */}
+      {stageSkill && (() => {
+        const size = Math.max(34, Math.min(56, Math.round(def.w * 0.26)))
+        return (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              p.onToggleSkill(side, 'stage')
+            }}
+            title={`推しステージスキル：${stageSkill.title}\n${stageUsed ? '使用済み（クリックで未使用に戻す）' : '未使用（クリックで「使用済み」にして、発動）'}`}
+            aria-label={`推しステージスキル ${stageUsed ? '使用済み' : '未使用'}`}
+            aria-pressed={stageUsed}
+            style={{
+              position: 'absolute',
+              left: def.x + def.w - size - 6,
+              top: def.y + 6,
+              width: size,
+              height: size,
+              zIndex: 16,
+              borderRadius: '50%',
+              boxSizing: 'border-box',
+              border: `3px solid ${stageUsed ? '#6b7280' : '#fff'}`,
+              background: stageUsed ? '#4b5563' : 'radial-gradient(circle at 35% 30%, #fff7ae 0%, #ffd76a 45%, #d97706 100%)',
+              color: stageUsed ? '#d1d5db' : '#5a3300',
+              filter: stageUsed ? 'grayscale(1)' : 'none',
+              opacity: stageUsed ? 0.9 : 1,
+              fontSize: Math.round(size * 0.55),
+              fontWeight: 900,
+              lineHeight: 1,
+              display: 'grid',
+              placeItems: 'center',
+              padding: 0,
+              cursor: 'pointer',
+              pointerEvents: p.moveMode ? 'none' : 'auto',
+              animation: stageFx ? 'pf-stage-icon 0.9s ease-out' : stageUsed ? undefined : 'pf-stage-idle 2.4s ease-in-out infinite',
+              WebkitTouchCallout: 'none',
+              boxShadow: '0 2px 6px rgba(0,0,0,0.6)',
+            }}
+          >
+            <span aria-hidden="true">{stageUsed ? '✓' : '★'}</span>
+          </button>
+        )
+      })()}
       {/* 推しホロメンの固有スキル：「推し」の文字があった場所に、カードの登録内容どおりに出す。クリックで灰色（使用済み）になり、もう一度クリックで元に戻る */}
       {showSkills && (
         <div style={{ position: 'absolute', left: def.x, top: def.y + def.h + 6, width: def.w, display: 'flex', flexDirection: 'row', gap: 8, zIndex: 15 }}>

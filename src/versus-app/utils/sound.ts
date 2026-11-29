@@ -26,6 +26,7 @@ export type SoundName =
   | 'turnMe' // 自分のターンになった（明るく、上がる音）
   | 'turnOpp' // 相手のターンになった（低い、2回の太鼓）
   | 'life' // ライフが減った
+  | 'stage' // 推しステージスキルの発動
   | 'step' // ステップの推移
   | 'skill' // 推しスキル
   | 'slide' // ホロメンの、場所の入れかえ
@@ -303,6 +304,13 @@ const RECIPES: Record<SoundName, (c: AudioContext, t: number) => void> = {
     tone(c, t + 0.28, 80, 0.3, 'sine', 0.4, 45) // 鼓動（どくん、どくん）
     tone(c, t + 0.3, 392, 0.5, 'triangle', 0.14, 262)
     tone(c, t + 0.3, 330, 0.5, 'triangle', 0.1, 196)
+  },
+  // 推しステージスキルの発動：上昇するきらめきと、澄んだ鐘の和音
+  stage: (c, t) => {
+    tone(c, t, 300, 0.32, 'sine', 0.16, 1400)
+    noise(c, t, 0.35, 0.08, 'highpass', 5000)
+    ;[1047, 1319, 1568, 2093].forEach((f, i) => tone(c, t + 0.22 + i * 0.07, f, 0.7, 'sine', 0.16))
+    tone(c, t + 0.22, 523, 0.8, 'triangle', 0.12)
   },
   step: (c, t) => {
     tone(c, t, 740, 0.12, 'triangle', 0.14)

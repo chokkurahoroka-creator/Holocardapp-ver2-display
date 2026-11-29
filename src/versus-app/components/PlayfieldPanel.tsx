@@ -461,6 +461,8 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       const sp = skills?.find((s) => s.skillType === 'SP推しスキル')
       if (oshi) out.push({ which: 'oshi', title: oshi.title, powerCost: oshi.powerCost })
       if (sp) out.push({ which: 'sp', title: sp.title, powerCost: sp.powerCost })
+      const stage = skills?.find((s) => s.skillType === '推しステージスキル')
+      if (stage) out.push({ which: 'stage', title: stage.title, powerCost: '' }) // 推しステージスキル：ホロパワーは使わない。使ったかを、カードの右上のアイコンで示す
       return out
     }
     return { me: pick(meOshiDetail?.skills), opp: pick(oppOshiDetail?.skills) }
@@ -517,7 +519,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   // 推しホロメンの固有スキル：押すと、必要なホロパワーを、1枚ずつ、アニメーションでアーカイブへ送る。
   // ホロパワーが足りないときは、使えない。使用済みのスキルを、もう一度押すと、未使用に戻る（送ったパワーは、戻らない。戻したいときは、戻るボタンを使う）
   const powerBusy = useRef(false)
-  const handleSkill = async (side: Side, which: 'oshi' | 'sp') => {
+  const handleSkill = async (side: Side, which: 'oshi' | 'sp' | 'stage') => {
     const key = `${side}:${which}`
     if (skillRef.current[key]) {
       setSkillUsed((m) => ({ ...m, [key]: false }))
@@ -550,7 +552,8 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
         setState((s) => moveCard(s, top.uid, archiveId))
         await new Promise<void>((resolve) => window.setTimeout(resolve, 520))
       }
-      setMessage(cost > 0 ? `${sk?.which === 'sp' ? 'SP推しスキル' : '推しスキル'}を使いました（ホロパワー${cost}枚を、アーカイブへ送りました）` : `${which === 'sp' ? 'SP推しスキル' : '推しスキル'}を使いました`)
+      const label = which === 'sp' ? 'SP推しスキル' : which === 'stage' ? '推しステージスキル' : '推しスキル'
+      setMessage(cost > 0 ? `${label}を使いました（ホロパワー${cost}枚を、アーカイブへ送りました）` : `${label}を使いました`)
     } finally {
       historySuspended.current = false
       powerBusy.current = false
@@ -561,11 +564,11 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   // ms：演出を、盤面に出しておく時間。ブルームの演出は、相手の画面へは送らない（それぞれの画面で、盤面の変化から出す）
   const fxBusyUntil = useRef(0) // エールがつく演出が、終わる時刻
   const pushFx = (fx: PlayFxInput, emit = true, ms = 1300) => {
-    if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell' && fx.kind !== 'swap' && fx.kind !== 'life') versus?.onEmit({ kind: 'fx', fx })
+    if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell' && fx.kind !== 'swap' && fx.kind !== 'life' && fx.kind !== 'stage') versus?.onEmit({ kind: 'fx', fx })
     // エールがつく演出が、いつ終わるか（ステップの帯は、それが終わってから出す）
     if (fx.kind === 'yell' || fx.kind === 'fly') fxBusyUntil.current = Math.max(fxBusyUntil.current, Date.now() + ms)
     // エールが、ホロメンへ飛ぶときは、ついたときの音（yell）を鳴らすので、飛ぶ音は鳴らさない
-    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'life' ? 'life' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
+    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'life' ? 'life' : fx.kind === 'stage' ? 'stage' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
     const id = ++fxSeq.current
     setFxList((l) => [...l, { ...fx, id }])
     window.setTimeout(() => setFxList((l) => l.filter((f) => f.id !== id)), ms)
@@ -1328,6 +1331,13 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       }
     }
     if (add.length > 0) setCuts((q) => [...q, ...add])
+    // 推しステージスキルは、大きなカットインではなく、推しのカードの枠での発動演出（使用済みに変わったとき）
+    for (const side of ['me', 'opp'] as const) {
+      const key = `${side}:stage`
+      if (prev[key] || !skillUsed[key]) continue
+      const sk = oshiSkills[side].find((x) => x.which === 'stage')
+      pushFx({ kind: 'stage', zone: zoneId(side, 'oshi'), title: sk?.title ?? '' }, false, 1600)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skillUsed])
 

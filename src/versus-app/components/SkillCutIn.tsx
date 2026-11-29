@@ -17,8 +17,9 @@ export type SkillCut = {
   oshiName?: string
 }
 
-const CUT_MS = 2700
-const CUT_SP_MS = 3300
+const SPEED = 2 // 再生の速さ（倍速）
+const CUT_MS = 2700 / SPEED
+const CUT_SP_MS = 3300 / SPEED
 
 const THEME = {
   oshi: { a: '#22d3ee', b: '#2563eb', glow: '#67e8f9', label: '推しスキル' },
@@ -28,7 +29,7 @@ const THEME = {
 const CSS = `
 @keyframes sc-dim{0%{opacity:0}8%{opacity:1}88%{opacity:1}100%{opacity:0}}
 @keyframes sc-spin{from{transform:rotate(0deg) scale(1.15)}to{transform:rotate(360deg) scale(1.15)}}
-@keyframes sc-lines{0%{opacity:0;transform:scale(.4)}14%{opacity:1;transform:scale(1)}85%{opacity:1}100%{opacity:0}}
+@keyframes sc-lines{0%{opacity:0}8%{opacity:1}85%{opacity:1}100%{opacity:0}}
 @keyframes sc-band-in{0%{transform:translateX(var(--from)) skewX(var(--skew))}14%{transform:translateX(0) skewX(var(--skew))}86%{transform:translateX(0) skewX(var(--skew))}100%{transform:translateX(calc(var(--from) * -1)) skewX(var(--skew))}}
 @keyframes sc-card-in{0%{transform:translateX(var(--from)) rotate(var(--rot)) scale(.8);opacity:0}16%{transform:translateX(calc(var(--dir) * -24px)) rotate(var(--rot)) scale(1.12);opacity:1}24%{transform:translateX(0) rotate(var(--rot)) scale(1)}86%{transform:translateX(0) rotate(var(--rot)) scale(1.04);opacity:1}100%{transform:translateX(calc(var(--from) * -1)) rotate(var(--rot)) scale(1);opacity:0}}
 @keyframes sc-text-in{0%{transform:translateX(calc(var(--from) * -1)) scale(1.4);opacity:0}18%{transform:translateX(calc(var(--dir) * 18px)) scale(1.18);opacity:1}26%{transform:translateX(0) scale(1)}86%{transform:translateX(0) scale(1.03);opacity:1}100%{transform:translateX(var(--from)) scale(1);opacity:0}}
@@ -131,7 +132,7 @@ export function SkillCutIn({ cuts, onDone }: { cuts: SkillCut[]; onDone: (id: nu
               background: `repeating-conic-gradient(from 0deg, rgba(255,255,255,0) 0deg 3.2deg, ${th.glow}66 3.2deg 4.2deg, rgba(255,255,255,0) 4.2deg 8deg)`,
               WebkitMaskImage: 'radial-gradient(circle, transparent 14%, #000 52%)',
               maskImage: 'radial-gradient(circle, transparent 14%, #000 52%)',
-              animation: `sc-spin ${sp ? 5 : 8}s linear infinite`,
+              animation: `sc-spin ${(sp ? 5 : 8) / SPEED}s linear infinite`,
             }}
           />
         </div>
@@ -162,7 +163,7 @@ export function SkillCutIn({ cuts, onDone }: { cuts: SkillCut[]; onDone: (id: nu
             }}
           >
             {/* 光の筋が走る */}
-            <div className="sc-motion" style={{ position: 'absolute', top: 0, bottom: 0, width: '22%', background: 'linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.75), rgba(255,255,255,0))', animation: `sc-sheen ${sp ? 0.9 : 1.1}s ${(impact + 0.15).toFixed(2)}s ease-in-out ${sp ? 2 : 1} both` }} />
+            <div className="sc-motion" style={{ position: 'absolute', top: 0, bottom: 0, width: '22%', background: 'linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.75), rgba(255,255,255,0))', animation: `sc-sheen ${((sp ? 0.9 : 1.1) / SPEED).toFixed(2)}s ${(impact + 0.15 / SPEED).toFixed(2)}s ease-in-out ${sp ? 2 : 1} both` }} />
           </div>
 
           <div
@@ -185,7 +186,7 @@ export function SkillCutIn({ cuts, onDone }: { cuts: SkillCut[]; onDone: (id: nu
 
         {/* 決まった瞬間の、衝撃の輪と、飛び散る火花 */}
         {[0, 0.12, ...(sp ? [0.24] : [])].map((d, i) => (
-          <div key={i} className="sc-motion" style={{ position: 'absolute', left: '50%', top: '50%', width: '48vmin', height: '48vmin', borderRadius: '50%', border: `${sp ? 10 : 7}px solid ${i % 2 === 0 ? '#fff' : th.glow}`, boxShadow: `0 0 30px ${th.glow}`, opacity: 0, animation: `sc-ring ${sp ? 0.9 : 0.7}s ${(impact + d).toFixed(2)}s ease-out both` }} />
+          <div key={i} className="sc-motion" style={{ position: 'absolute', left: '50%', top: '50%', width: '48vmin', height: '48vmin', borderRadius: '50%', border: `${sp ? 10 : 7}px solid ${i % 2 === 0 ? '#fff' : th.glow}`, boxShadow: `0 0 30px ${th.glow}`, opacity: 0, animation: `sc-ring ${((sp ? 0.9 : 0.7) / SPEED).toFixed(2)}s ${(impact + d / SPEED).toFixed(2)}s ease-out both` }} />
         ))}
         {Array.from({ length: sp ? 22 : 14 }, (_, i) => (
           <div
@@ -206,7 +207,7 @@ export function SkillCutIn({ cuts, onDone }: { cuts: SkillCut[]; onDone: (id: nu
                 '--r': `${(i / (sp ? 22 : 14)) * 360 + (i % 2) * 7}deg`,
                 '--d': `${30 + (i % 4) * 12}vmin`,
                 opacity: 0,
-                animation: `sc-spark ${0.65 + (i % 3) * 0.12}s ${(impact + (i % 5) * 0.03).toFixed(2)}s ease-out both`,
+                animation: `sc-spark ${((0.65 + (i % 3) * 0.12) / SPEED).toFixed(2)}s ${(impact + ((i % 5) * 0.03) / SPEED).toFixed(2)}s ease-out both`,
               } as CSSProperties
             }
           />
