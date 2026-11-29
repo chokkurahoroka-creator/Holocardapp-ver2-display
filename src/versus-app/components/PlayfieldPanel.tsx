@@ -33,12 +33,16 @@ import {
   calcArtDamage,
   drawToHandHolder,
   detectDebuts,
+  detectDraws,
+  detectHeals,
   detectHits,
   detectLifeLoss,
+  detectPowerUps,
   detectUnitMoves,
   detectYellAttaches,
   emptyBackZones,
   mulliganHand,
+  putHandUnderDeck,
   preparingSide,
   restedUnitZones,
   setUnitRest,
@@ -514,9 +518,21 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       pushLog([{ side: 'opp', kind: 'dice', text: `サイコロの目：${ev.n}` }]) // 相手のサイコロも、プレイログに残す
     }
     else if (ev.kind === 'janken') receiveJanken(ev.hand)
-    else pushFx(ev.fx, false)
+    else if (ev.kind === 'view') {
+      const k = parseZone(ev.zone)?.key
+      pushLog([{ side: 'opp', kind: 'reveal', text: k === 'yellDeck' ? 'エールデッキを開いた' : 'デッキを開いた' }]) // 相手が、デッキを開いた
+    } else pushFx(ev.fx, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastEventId])
+  // デッキ・エールデッキを開いたとき：プレイログに残す（対戦中は、相手のログにも残る）
+  useEffect(() => {
+    if (!viewer) return
+    const zp = parseZone(viewer)
+    if (!zp || (zp.key !== 'deck' && zp.key !== 'yellDeck')) return
+    pushLog([{ side: zp.side, kind: 'reveal', text: zp.key === 'yellDeck' ? 'エールデッキを開いた' : 'デッキを開いた' }])
+    if (versusRef.current && zp.side === 'me') versusRef.current.onEmit({ kind: 'view', zone: viewer })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewer])
   // 推しホロメンの固有スキル：押すと、必要なホロパワーを、1枚ずつ、アニメーションでアーカイブへ送る。
   // ホロパワーが足りないときは、使えない。使用済みのスキルを、もう一度押すと、未使用に戻る（送ったパワーは、戻らない。戻したいときは、戻るボタンを使う）
   const powerBusy = useRef(false)
@@ -565,11 +581,11 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   // ms：演出を、盤面に出しておく時間。ブルームの演出は、相手の画面へは送らない（それぞれの画面で、盤面の変化から出す）
   const fxBusyUntil = useRef(0) // エールがつく演出が、終わる時刻
   const pushFx = (fx: PlayFxInput, emit = true, ms = 1300) => {
-    if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell' && fx.kind !== 'swap' && fx.kind !== 'life' && fx.kind !== 'stage' && fx.kind !== 'debut') versus?.onEmit({ kind: 'fx', fx })
+    if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell' && fx.kind !== 'swap' && fx.kind !== 'life' && fx.kind !== 'stage' && fx.kind !== 'debut' && fx.kind !== 'heal' && fx.kind !== 'power' && fx.kind !== 'draw') versus?.onEmit({ kind: 'fx', fx })
     // エールがつく演出が、いつ終わるか（ステップの帯は、それが終わってから出す）
     if (fx.kind === 'yell' || fx.kind === 'fly') fxBusyUntil.current = Math.max(fxBusyUntil.current, Date.now() + ms)
     // エールが、ホロメンへ飛ぶときは、ついたときの音（yell）を鳴らすので、飛ぶ音は鳴らさない
-    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'life' ? 'life' : fx.kind === 'stage' ? 'stage' : fx.kind === 'debut' ? 'debut' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
+    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'life' ? 'life' : fx.kind === 'stage' ? 'stage' : fx.kind === 'debut' ? 'debut' : fx.kind === 'heal' ? 'heal' : fx.kind === 'power' ? 'powerUp' : fx.kind === 'draw' ? 'draw' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
     const id = ++fxSeq.current
     setFxList((l) => [...l, { ...fx, id }])
     window.setTimeout(() => setFxList((l) => l.filter((f) => f.id !== id)), ms)
@@ -684,7 +700,8 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       } else if (d.kind === 'unit') owner = parseZone(d.zone)?.side ?? 'me'
       dest = zoneId(owner, 'log')
     }
-    const at = parseZone(dest)?.key === 'deck' && pos === 'bottom' ? 0 : index
+    const destKey = parseZone(dest)?.key
+    const at = (destKey === 'deck' || destKey === 'yellDeck') && pos === 'bottom' ? 0 : index // デッキ・エールデッキ：下半分は、いちばん下
     if (d.kind === 'card') setState((s) => moveCard(s, d.uid, dest, at))
     else if (d.kind === 'unit') setState((s) => moveUnit(s, d.zone, dest, at === 0 ? 0 : undefined))
     else if (d.kind === 'search') setState((s) => addNewCard(s, d.card, dest, at))
@@ -941,17 +958,44 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     setPrep({ ...prep, drawn: { ...prep.drawn, me: true } })
     setMessage(`デッキから${HAND_SIZE}枚を引きました`)
   }
+  // 最初の7枚は、自動で引く（準備が自分の番になって、デッキが置いてあれば）
+  const autoDrew = useRef(false)
+  useEffect(() => {
+    if (!prep || !iAmPreparing) {
+      autoDrew.current = false
+      return
+    }
+    if (prep.drawn.me || autoDrew.current || !prepDeckPlaced) return
+    autoDrew.current = true
+    handlePrepDraw()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prep?.step, prep?.drawn.me, iAmPreparing, prepDeckPlaced])
+
+  // マリガン：何回目でも、手札を全てデッキに戻して、シャッフルして、7枚を引き直す。2回目以降（n回目）は、そのあと、手札から(n−1)枚を選んで、デッキのアンダーに置く
+  const [bottomNeed, setBottomNeed] = useState(0) // いま、デッキのアンダーに置く必要がある、手札の枚数（0＝なし）
   const handlePrepMulligan = () => {
-    if (!prep || !iAmPreparing || !prep.drawn.me) return
+    if (!prep || !iAmPreparing || !prep.drawn.me || bottomNeed > 0) return
     const times = prep.mulligan.me + 1
-    if (times === 1) pushFx({ kind: 'shuffle', zone: zoneId('me', 'deck') }) // 2回目以降は、シャッフルしない
-    setState((s) => mulliganHand(s, 'me', times))
+    pushFx({ kind: 'shuffle', zone: zoneId('me', 'deck') })
+    setState((s) => mulliganHand(s, 'me'))
     setPrep({ ...prep, mulligan: { ...prep.mulligan, me: times } })
-    setMessage(times === 1 ? `マリガン（1回目）：手札を全てデッキに戻して、シャッフルして、${HAND_SIZE}枚を引き直しました` : `マリガン（${times}回目）：手札${HAND_SIZE}枚を、デッキの下に戻して、${HAND_SIZE}枚を引き直しました`)
+    if (times >= 2) {
+      setBottomNeed(times - 1)
+      setMessage(`マリガン（${times}回目）：手札を全てデッキに戻して、シャッフルして、${HAND_SIZE}枚を引き直しました。手札から${times - 1}枚を選んで、デッキの下に置いてください`)
+    } else {
+      setMessage(`マリガン（1回目）：手札を全てデッキに戻して、シャッフルして、${HAND_SIZE}枚を引き直しました`)
+    }
+  }
+  const handlePrepBottom = (uids: string[]) => {
+    if (bottomNeed === 0 || uids.length !== bottomNeed) return
+    setState((s) => putHandUnderDeck(s, 'me', uids))
+    setBottomNeed(0)
+    setMessage(`手札から${uids.length}枚を、デッキの下（アンダー）に置きました`)
   }
   const handlePrepReady = () => {
     if (!prep || !iAmPreparing) return
     if (!prep.drawn.me) return setMessage('先に、手札を引いてください')
+    if (bottomNeed > 0) return setMessage(`手札から${bottomNeed}枚を選んで、デッキの下に置いてください`)
     if (unitParts(stateRef.current[zoneId('me', 'center')]).holomen.length === 0) return setMessage('センターに、ホロメンをセットしてください')
     if (prep.step === 'first') {
       setPrep({ ...prep, step: 'second' })
@@ -1304,8 +1348,14 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     for (const b of detectBlooms(prev, state)) pushFx({ kind: 'bloom', zone: b.zone, stage: b.stage, label: b.label }, false, 1900)
     for (const h of detectHits(prev, state)) pushFx({ kind: 'hit', zone: h.zone, amount: h.amount }, false, 1100)
     for (const l of detectLifeLoss(prev, state)) pushFx({ kind: 'life', zone: l.zone, amount: l.amount }, false, 1300) // ライフが減った：赤い光・割れたハート・音
+    for (const h of detectHeals(prev, state)) pushFx({ kind: 'heal', zone: h.zone, amount: h.amount }, false, 1200) // 回復：緑の光
+    for (const w of detectPowerUps(prev, state)) pushFx({ kind: 'power', zone: w.zone, amount: w.amount }, false, 1300) // パワーアップ：金色の光
+    for (const d of detectDraws(prev, state)) {
+      pushFx({ kind: 'draw', side: d.side, count: d.count }, false, 1000 + d.count * 90) // ドロー：デッキから手札へ、カードが飛ぶ
+      for (let i = 1; i < Math.min(d.count, 7); i++) window.setTimeout(() => playSound('draw'), i * 90) // 枚数分、めくる音
+    }
     for (const d of detectDebuts(prev, state)) pushFx({ kind: 'debut', zone: d.zone, card: d.card }, false, 1000) // 手札から、空いている枠にホロメンが出た：登場の演出
-    for (const m of detectUnitMoves(prev, state)) pushFx({ kind: 'swap', from: m.from, to: m.to, card: m.card }, false, 620) // ホロメンの、場所の入れかえ：滑って動く
+    for (const m of detectUnitMoves(prev, state)) pushFx({ kind: 'swap', from: m.from, to: m.to, card: m.card }, false, 800) // ホロメンの、場所の入れかえ：滑って動く
     for (const y of detectYellAttaches(prev, state)) pushFx({ kind: 'yell', zone: y.zone, cards: y.cards }, false, 1300) // エールがついた：光と音（どの操作でついても、相手がつけても、出る）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state])
@@ -1389,6 +1439,28 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     if (!ok) return
     setState((s) => returnHandToDeck(s, side))
     setMessage(`${who}の手札${n}枚を、デッキに戻しました（シャッフルはしていません）`)
+  }
+  // ホルダーのカードを、全て、デッキの上／下へ戻す（エールは、エールデッキへ）。元の並びのまま、上（下）に重ねる
+  const handleHolderReturn = (side: Side, pos: 'top' | 'bottom') => {
+    if (versus && side === 'opp') return
+    const cards = stateRef.current[zoneId(side, 'handHolder')]
+    if (cards.length === 0) return
+    const deck = zoneId(side, 'deck')
+    const yellDeck = zoneId(side, 'yellDeck')
+    let yells = 0
+    setState((s) => {
+      let next = s
+      // 上：うしろから順に、上へ積む（ホルダーの左端のカードが、いちばん上になる）／下：前から順に、下へ入れる（右端のカードが、いちばん下になる）
+      const list = pos === 'top' ? [...cards].reverse() : cards
+      for (const c of list) {
+        const to = isYellCard(c.card) ? yellDeck : deck
+        next = moveCard(next, c.uid, to, pos === 'bottom' ? 0 : undefined)
+      }
+      return next
+    })
+    yells = cards.filter((c) => isYellCard(c.card)).length
+    const who = side === 'me' ? '自分' : '相手'
+    setMessage(`${who}のホルダーの${cards.length}枚を、デッキの${pos === 'top' ? '一番上' : '一番下'}に戻しました${yells > 0 ? `（うち、エール${yells}枚は、エールデッキの${pos === 'top' ? '一番上' : '一番下'}）` : ''}`)
   }
   const handleHandSort = (side: Side) => {
     if (versus && side === 'opp') return
@@ -1711,7 +1783,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
 
   // 盤面（PlayfieldBoard）へ渡す処理。盤面は、データが変わったときだけ描き直す（メモ化）ので、渡す関数は変わらないものにして、
   // 呼ばれたときに、そのときの最新の処理（boardHandlers.current）を呼ぶ。これで、古い盤面を見た処理が呼ばれることはない
-  type BoardHandlers = Pick<BoardProps, 'onTurnChange' | 'onToggleFirst' | 'onHandReturnAll' | 'onHandSort' | 'onInspect' | 'onToggleSkill' | 'onDragStart' | 'onDeckMenu' | 'onTouchDragStart' | 'onDragEnd' | 'onDragOverZone' | 'onDropZone' | 'onZoneTap' | 'onSelect' | 'onToggleRest' | 'onToggleReveal' | 'onFlip' | 'onPreview' | 'onOpenZone' | 'onPickZone'>
+  type BoardHandlers = Pick<BoardProps, 'onTurnChange' | 'onToggleFirst' | 'onHandReturnAll' | 'onHandSort' | 'onHolderReturn' | 'onInspect' | 'onToggleSkill' | 'onDragStart' | 'onDeckMenu' | 'onTouchDragStart' | 'onDragEnd' | 'onDragOverZone' | 'onDropZone' | 'onZoneTap' | 'onSelect' | 'onToggleRest' | 'onToggleReveal' | 'onFlip' | 'onPreview' | 'onOpenZone' | 'onPickZone'>
   const boardHandlers = useRef<BoardHandlers | null>(null)
   useEffect(() => {
     const handlers: BoardHandlers = {
@@ -1719,6 +1791,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       onToggleFirst: toggleFirst,
       onHandReturnAll: (side) => void handleHandReturnAll(side),
       onHandSort: handleHandSort,
+      onHolderReturn: handleHolderReturn,
       onInspect: (c) => {
         setPreview(c)
         setDetailOpen(true)
@@ -1748,7 +1821,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     // エールステップ中は、エールをつける操作（onPickZone）と、カードの確認（onPreview・onInspect）だけ、できる
     const blocked = () => setMessage(YELL_LOCK_MSG)
     boardHandlers.current = yellLock
-      ? { ...handlers, onToggleFirst: blocked, onHandReturnAll: blocked, onHandSort: blocked, onToggleSkill: blocked, onDragStart: () => {}, onTouchDragStart: () => {}, onDeckMenu: blocked, onDropZone: blocked, onZoneTap: blocked, onSelect: () => {}, onToggleRest: blocked, onToggleReveal: blocked, onFlip: blocked, onOpenZone: blocked }
+      ? { ...handlers, onToggleFirst: blocked, onHandReturnAll: blocked, onHandSort: blocked, onHolderReturn: blocked, onToggleSkill: blocked, onDragStart: () => {}, onTouchDragStart: () => {}, onDeckMenu: blocked, onDropZone: blocked, onZoneTap: blocked, onSelect: () => {}, onToggleRest: blocked, onToggleReveal: blocked, onFlip: blocked, onOpenZone: blocked }
       : handlers
   })
   const stableBoardHandlers = useMemo<BoardHandlers>(
@@ -1757,6 +1830,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       onToggleFirst: () => boardHandlers.current!.onToggleFirst(),
       onHandReturnAll: (side) => boardHandlers.current!.onHandReturnAll(side),
       onHandSort: (side) => boardHandlers.current!.onHandSort(side),
+      onHolderReturn: (side, pos) => boardHandlers.current!.onHolderReturn(side, pos),
       onInspect: (c) => boardHandlers.current!.onInspect(c),
       onToggleSkill: (side, which) => boardHandlers.current!.onToggleSkill(side, which),
       onDragStart: (d) => boardHandlers.current!.onDragStart(d),
@@ -2139,6 +2213,9 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
           centerSet={unitParts(state[zoneId('me', 'center')]).holomen.length > 0}
           onDraw={handlePrepDraw}
           onMulligan={handlePrepMulligan}
+          bottomNeed={bottomNeed}
+          handCards={state[zoneId('me', 'hand')]}
+          onBottom={handlePrepBottom}
           onReady={handlePrepReady}
         />
       )}

@@ -20,7 +20,7 @@ export type DragItem = NonNullable<PlayDrag>
 export type PickState = { zones: ZoneId[]; color: string; weak?: ZoneId[] } // weak：光らないが、クリックはできる枠（エールが足りないアーツを、確認のうえで使うホロメン）
 
 // アニメーション。shuffle: そのゾーンのカードをシャッフルする動き／down: ダメージで倒されたホロメンが、アーカイブへ飛んでいく動き
-export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'life'; zone: ZoneId; amount: number } | { kind: 'stage'; zone: ZoneId; title: string } | { kind: 'debut'; zone: ZoneId; card: DeckCard } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // debut：手札などから、空いている枠に、ホロメンが出た（上から降りてきて、着地する。盤面の変化から、それぞれの画面で出す）／ stage：推しステージスキルの発動（推しのカードの枠に、金色の光とリングが広がる。盤面の変化から、それぞれの画面で出す）／ life：ライフが減った（その枠が、赤く光って揺れ、割れたハートと「LIFE −n」が出る。盤面の変化から、それぞれの画面で出す）／ swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
+export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'life'; zone: ZoneId; amount: number } | { kind: 'stage'; zone: ZoneId; title: string } | { kind: 'debut'; zone: ZoneId; card: DeckCard } | { kind: 'heal'; zone: ZoneId; amount: number } | { kind: 'power'; zone: ZoneId; amount: number } | { kind: 'draw'; side: Side; count: number } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // heal：回復／power：パワーアップ（その枠に、緑／金色の光と数字が浮かぶ）／ draw：デッキから手札へ、カードが飛ぶ（枚数分。裏向きのまま）／ debut：手札などから、空いている枠に、ホロメンが出た（上から降りてきて、着地する。盤面の変化から、それぞれの画面で出す）／ stage：推しステージスキルの発動（推しのカードの枠に、金色の光とリングが広がる。盤面の変化から、それぞれの画面で出す）／ life：ライフが減った（その枠が、赤く光って揺れ、割れたハートと「LIFE −n」が出る。盤面の変化から、それぞれの画面で出す）／ swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
 export type PlayFx = PlayFxInput & { id: number }
 
 const FX_CSS = `
@@ -46,6 +46,12 @@ const FX_CSS = `
 @keyframes pf-hit-shake{0%,100%{transform:translate(0,0)}15%{transform:translate(-14px,6px)}30%{transform:translate(12px,-6px)}45%{transform:translate(-10px,4px)}60%{transform:translate(8px,-4px)}75%{transform:translate(-4px,2px)}}
 @keyframes pf-hit-num{0%{transform:translateY(24px) scale(.4);opacity:0}18%{transform:translateY(0) scale(1.25);opacity:1}60%{transform:translateY(-8px) scale(1);opacity:1}100%{transform:translateY(-70px) scale(1);opacity:0}}
 @keyframes pf-hit-ring{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1.35);opacity:0}}
+@keyframes pf-path-draw{0%{stroke-dashoffset:1;opacity:0}12%{opacity:.9}55%{stroke-dashoffset:0;opacity:.9}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes pf-heal-glow{0%{opacity:0}20%{opacity:.8}100%{opacity:0}}
+@keyframes pf-heal-plus{0%{transform:translateY(20px) scale(.5);opacity:0}25%{opacity:1}100%{transform:translateY(-90px) scale(1.1);opacity:0}}
+@keyframes pf-heal-num{0%{transform:translateY(10px) scale(.6);opacity:0}25%{transform:translateY(0) scale(1.2);opacity:1}72%{opacity:1}100%{transform:translateY(-28px) scale(1);opacity:0}}
+@keyframes pf-power-arrow{0%{transform:translateY(40px) scale(.6);opacity:0}25%{opacity:1}100%{transform:translateY(-120px) scale(1.15);opacity:0}}
+@keyframes pf-power-flash{0%{opacity:0}18%{opacity:.85}100%{opacity:0}}
 @keyframes pf-debut-drop{0%{transform:translateY(-75%) scale(1.7) rotate(-8deg);opacity:0}28%{opacity:1}58%{transform:translateY(0) scale(.94) rotate(0)}78%{transform:translateY(-5%) scale(1.04)}100%{transform:translateY(0) scale(1)}}
 @keyframes pf-debut-fade{0%{opacity:1}100%{opacity:0}}
 @keyframes pf-debut-ring{0%,55%{transform:scale(.6);opacity:0}60%{opacity:.95}100%{transform:scale(1.6);opacity:0}}
@@ -60,8 +66,9 @@ const FX_CSS = `
 @keyframes pf-life-shard{0%{transform:translate(0,0) rotate(0deg) scale(1);opacity:1}100%{transform:translate(var(--sx),var(--sy)) rotate(var(--sr)) scale(.35);opacity:0}}
 @keyframes pf-life-text{0%{transform:translateY(10px) scale(.6);opacity:0}25%{transform:translateY(0) scale(1.2);opacity:1}72%{opacity:1}100%{transform:translateY(-28px) scale(1);opacity:0}}
 @keyframes pf-swap-in{0%{transform:translate(var(--dx),var(--dy)) scale(1.04);opacity:1}45%{transform:translate(calc(var(--dx) * .45),calc(var(--dy) * .45 - 26px)) scale(1.14)}100%{transform:translate(0,0) scale(1);opacity:1}}
-@keyframes pf-swap-hide{0%,72%{opacity:0}100%{opacity:1}}
-[data-pf-swap="1"] > :not(.pf-fx){animation:pf-swap-hide .52s linear both}
+@keyframes pf-swap-hide{0%,86%{opacity:0}100%{opacity:1}}
+[data-pf-swap="1"] > :not(.pf-fx){animation:pf-swap-hide .72s linear both}
+[data-pf-swap="2"] > :not(.pf-fx){animation:pf-swap-hide .52s linear both}
 @keyframes pf-yell-glow{0%{opacity:0}18%{opacity:.85}100%{opacity:0}}
 @keyframes pf-yell-ring{0%{transform:scale(.55);opacity:.95}100%{transform:scale(1.3);opacity:0}}
 @keyframes pf-yell-orb{0%{transform:translate(var(--ox),var(--oy)) scale(.5);opacity:0}30%{opacity:1}100%{transform:translate(0,0) scale(1.1);opacity:0}}
@@ -150,6 +157,7 @@ export type BoardProps = {
   onInspect: (card: DeckCard) => void // 相手が公開したカードを、詳しく見る
   onHandReturnAll: (side: Side) => void // 手札の左：手札を、全てデッキに戻す
   onHandSort: (side: Side) => void // 手札の左：手札を、並び替える
+  onHolderReturn: (side: Side, pos: 'top' | 'bottom') => void // ホルダーの上：ホルダーのカードを、全て、デッキ（エールは、エールデッキ）の上／下へ戻す
   concealSide?: Side | 'both' // 対戦中：この側の、手札などの中身は、伏せて見せない（相手の側）。'both'：両方（管理画面の観戦で、手札を伏せるとき）
   hideStage?: Side // 対戦の準備中：この側の、ステージ（センター・コラボ・バック）のカードは、裏向きに隠して見せない（セットしたホロメンを、相手に見せない）
   lockTurn?: boolean // 対戦の準備中：ターンのボタンを、押せなくする
@@ -448,8 +456,95 @@ function Badge({ n }: { n: number }) {
   )
 }
 
+// ===== 滑らかに飛ぶ演出：なめらかな曲線（ベジェ曲線）の上を、速さを変えながら動く。通り道（軌跡）の線と、あとを追う残像も出す =====
+type FlightOpts = { lift: number; s0: number; s1: number; r0: number; r1: number; fadeAt: number | null }
+function flightFrames(sx: number, sy: number, ex: number, ey: number, o: FlightOpts): string {
+  const N = 30
+  const dx = ex - sx
+  const dy = ey - sy
+  const len = Math.hypot(dx, dy) || 1
+  let nx = -dy / len
+  let ny = dx / len
+  if (ny > 0) {
+    nx = -nx
+    ny = -ny // 通り道は、画面の上向きに、ふくらませる
+  }
+  const cx = (sx + ex) / 2 + nx * o.lift
+  const cy = (sy + ey) / 2 + ny * o.lift
+  const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2) // 出だしはゆっくり→中ほどは速く→着くときはゆっくり
+  let css = ''
+  for (let i = 0; i <= N; i++) {
+    const t = i / N
+    const e = ease(t)
+    const x = (1 - e) * (1 - e) * sx + 2 * (1 - e) * e * cx + e * e * ex
+    const y = (1 - e) * (1 - e) * sy + 2 * (1 - e) * e * cy + e * e * ey
+    const sc = o.s0 + (o.s1 - o.s0) * e + 0.12 * Math.sin(Math.PI * e) // 途中で、少し大きくなる（持ち上がる）
+    const rot = o.r0 + (o.r1 - o.r0) * e
+    const op = o.fadeAt !== null && t > o.fadeAt ? Math.max(0, 1 - (t - o.fadeAt) / (1 - o.fadeAt)) : 1
+    css += `${(t * 100).toFixed(2)}%{transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${sc.toFixed(3)}) rotate(${rot.toFixed(1)}deg);opacity:${op.toFixed(2)}}`
+  }
+  return css
+}
+
+function Flight({
+  uid, w, h, sx, sy, ex, ey, dur, delay = 0, color, trail = 3, lift, s0 = 1, s1 = 0.7, r0 = 0, r1 = 0, fadeAt = null, line = true, children,
+}: {
+  uid: string // 同じ演出の中で、重ならない名前
+  w: number // 動かす絵の大きさ（枠と同じ）
+  h: number
+  sx: number // 出発点（枠の中心からのずれ）
+  sy: number
+  ex: number // 到着点（枠の中心からのずれ）
+  ey: number
+  dur: number
+  delay?: number
+  color: string // 軌跡の色
+  trail?: number // 残像の数
+  lift?: number
+  s0?: number
+  s1?: number
+  r0?: number
+  r1?: number
+  fadeAt?: number | null
+  line?: boolean
+  children: React.ReactNode
+}) {
+  const name = `pf-fl-${uid}`
+  const dist = Math.hypot(ex - sx, ey - sy)
+  const lf = lift ?? Math.min(150, dist * 0.2)
+  const css = `@keyframes ${name}{${flightFrames(sx, sy, ex, ey, { lift: lf, s0, s1, r0, r1, fadeAt })}}`
+  // 軌跡の線：出発点→到着点の、同じ曲線
+  const dx = ex - sx
+  const dy = ey - sy
+  const len = Math.hypot(dx, dy) || 1
+  let nx = -dy / len
+  let ny = dx / len
+  if (ny > 0) {
+    nx = -nx
+    ny = -ny
+  }
+  const qx = w / 2 + (sx + ex) / 2 + nx * lf * 2 // 2次ベジェの制御点（動きの中点が、lf だけふくらむように、2倍にする）
+  const qy = h / 2 + (sy + ey) / 2 + ny * lf * 2
+  const ghosts = Array.from({ length: trail + 1 }, (_, k) => trail - k) // 残像（うしろ）→本体の順に描く
+  return (
+    <>
+      <style>{css}</style>
+      {line && dist > 20 && (
+        <svg width={w} height={h} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} aria-hidden="true">
+          <path d={`M ${w / 2 + sx} ${h / 2 + sy} Q ${qx} ${qy} ${w / 2 + ex} ${h / 2 + ey}`} fill="none" stroke={color} strokeWidth={7} strokeLinecap="round" strokeDasharray="1" pathLength={1} style={{ filter: `drop-shadow(0 0 8px ${color})`, animation: `pf-path-draw ${dur}s ${delay}s ease-out both` }} />
+        </svg>
+      )}
+      {ghosts.map((k) => (
+        <div key={k} style={{ position: 'absolute', inset: 0, opacity: k === 0 ? 1 : Math.max(0.08, 0.34 - k * 0.07), animation: `${name} ${dur}s ${(delay + k * 0.05).toFixed(3)}s linear both`, willChange: 'transform' }}>
+          {children}
+        </div>
+      ))}
+    </>
+  )
+}
+
 // デッキにカードを戻すときの案内：デッキの右横に、上半分＝デッキトップ、下半分＝デッキアンダーを出す。いま、カードが乗っている側を強調する
-function DeckReturnHelper({ rect, active }: { rect: DOMRect; active: DropPos | null }) {
+function DeckReturnHelper({ rect, active, yell = false }: { rect: DOMRect; active: DropPos | null; yell?: boolean }) {
   const half = rect.height / 2
   const item = (pos: DropPos, label: string, sub: string) => {
     const on = active === pos
@@ -485,8 +580,8 @@ function DeckReturnHelper({ rect, active }: { rect: DOMRect; active: DropPos | n
   }
   return createPortal(
     <>
-      {item('top', 'デッキトップ', '一番上に戻す')}
-      {item('bottom', 'デッキアンダー', '一番下に戻す')}
+      {item('top', yell ? 'エールデッキトップ' : 'デッキトップ', '一番上に戻す')}
+      {item('bottom', yell ? 'エールデッキアンダー' : 'デッキアンダー', '一番下に戻す')}
     </>,
     document.body
   )
@@ -872,6 +967,10 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
   const yellFx = p.fx.find((f) => f.kind === 'yell' && f.zone === id)
   const lifeFx = p.fx.find((f) => f.kind === 'life' && f.zone === id)
   const stageFx = p.fx.find((f) => f.kind === 'stage' && f.zone === id)
+  const healFx = p.fx.find((f) => f.kind === 'heal' && f.zone === id)
+  const powerFx = p.fx.find((f) => f.kind === 'power' && f.zone === id)
+  const drawFx = def.key === 'deck' ? p.fx.find((f) => f.kind === 'draw' && f.side === side) : undefined
+  const halves = isDeck || def.key === 'yellDeck' // デッキ・エールデッキ：上半分＝トップ、下半分＝アンダーへ戻せる
   const swapFx = p.fx.find((f) => f.kind === 'swap' && f.to === id)
   const debutFx = p.fx.find((f) => f.kind === 'debut' && f.zone === id)
   const swapFrom = swapFx && swapFx.kind === 'swap' ? parseZone(swapFx.from) : null
@@ -880,20 +979,20 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
     <>
       <div
         ref={zoneRef}
-        data-pf-swap={swapFx || debutFx ? '1' : undefined} // 入れかえ・登場の演出のあいだ、枠の中身を隠す（CSSの [data-pf-swap] で）
+        data-pf-swap={swapFx ? '1' : debutFx ? '2' : undefined} // 入れかえ・登場の演出のあいだ、枠の中身を隠す（CSSの [data-pf-swap] で）
         data-pf-zone={id}
-        data-pf-halves={isDeck ? '1' : undefined}
+        data-pf-halves={halves ? '1' : undefined}
         onDragOver={(e) => {
           if (!allowed) return
           e.preventDefault()
           e.dataTransfer.dropEffect = 'move'
           // デッキの上では、画面の上半分ならデッキトップ、下半分なら一番下
           let pos: DropPos | undefined
-          if (isDeck) {
+          if (halves) {
             const r = e.currentTarget.getBoundingClientRect()
             pos = e.clientY < r.top + r.height / 2 ? 'top' : 'bottom'
           }
-          if (p.overZone !== id || (isDeck && p.overPos !== pos)) p.onDragOverZone(id, pos)
+          if (p.overZone !== id || (halves && p.overPos !== pos)) p.onDragOverZone(id, pos)
         }}
         onDragLeave={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) p.onDragOverZone(null)
@@ -902,7 +1001,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           e.preventDefault()
           if (!allowed) return
           let pos: DropPos | undefined
-          if (isDeck) {
+          if (halves) {
             const r = e.currentTarget.getBoundingClientRect()
             pos = e.clientY < r.top + r.height / 2 ? 'top' : 'bottom'
           }
@@ -1025,21 +1124,13 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           const toP = parseZone(f.to)
           const toDef = toP ? ZONE_BY_KEY.get(toP.key) : undefined
           if (!toDef) return null
+          const ex = toDef.x + toDef.w / 2 - (def.x + def.w / 2)
+          const ey = toDef.y + toDef.h / 2 - (def.y + def.h / 2)
           return (
             <div key={f.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 45, pointerEvents: 'none' }}>
-              <div
-                style={
-                  {
-                    position: 'absolute',
-                    inset: 0,
-                    '--dx': `${toDef.x + toDef.w / 2 - (def.x + def.w / 2)}px`,
-                    '--dy': `${toDef.y + toDef.h / 2 - (def.y + def.h / 2)}px`,
-                    animation: 'pf-fly 0.6s ease-in forwards',
-                  } as CSSProperties
-                }
-              >
+              <Flight uid={`fly${f.id}`} w={def.w} h={def.h} sx={0} sy={0} ex={ex} ey={ey} dur={0.9} color="#ff9ee8" trail={3} s1={0.6} r1={-10} fadeAt={0.88}>
                 {f.card.image_url ? <img src={f.card.image_url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 10, display: 'block', boxShadow: '0 0 18px rgba(255,158,232,0.8)' }} /> : <div style={{ width: '100%', height: '100%', borderRadius: 10, background: '#26324f' }} />}
-              </div>
+              </Flight>
             </div>
           )
         })}
@@ -1124,6 +1215,52 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
             </div>
           </div>
         )}
+        {/* 回復の演出：緑の光と、「＋」が立ちのぼって、回復した数が浮かぶ */}
+        {healFx && healFx.kind === 'heal' && (
+          <div key={healFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 44, pointerEvents: 'none' }}>
+            <div style={{ position: 'absolute', inset: 0, borderRadius: 12, background: 'radial-gradient(circle, rgba(255,255,255,0.75), rgba(74,222,128,0.6) 50%, rgba(0,0,0,0) 75%)', boxShadow: '0 0 30px 6px #4ade80', opacity: 0, animation: 'pf-heal-glow 0.95s ease-out forwards' }} />
+            {Array.from({ length: 9 }, (_, i) => (
+              <span key={i} style={{ position: 'absolute', left: `${8 + ((i * 37) % 80)}%`, bottom: '10%', fontSize: Math.round(def.w * (0.1 + (i % 3) * 0.035)), fontWeight: 900, color: '#bbf7d0', textShadow: '0 0 10px #22c55e, 0 2px 4px rgba(0,0,0,0.7)', opacity: 0, animation: `pf-heal-plus ${0.9 + (i % 3) * 0.15}s ${i * 0.07}s ease-out forwards` }}>
+                ＋
+              </span>
+            ))}
+            <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: side === 'opp' ? 'rotate(180deg)' : undefined }}>
+              <span style={{ fontSize: Math.min(92, def.w * 0.34), fontWeight: 900, color: '#fff', WebkitTextStroke: '3px #15803d', textShadow: '0 0 14px #4ade80, 0 4px 8px rgba(0,0,0,0.9)', animation: 'pf-heal-num 1.1s ease-out forwards', opacity: 0 }}>+{healFx.amount}</span>
+            </div>
+          </div>
+        )}
+        {/* パワーアップの演出：金色に燃え上がって、矢印が立ちのぼり、増えた数が浮かぶ */}
+        {powerFx && powerFx.kind === 'power' && (
+          <div key={powerFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 44, pointerEvents: 'none' }}>
+            <div style={{ position: 'absolute', inset: 0, borderRadius: 12, background: 'radial-gradient(circle, rgba(255,255,255,0.8), rgba(251,191,36,0.7) 50%, rgba(234,88,12,0.35) 80%)', boxShadow: '0 0 34px 8px #f59e0b', opacity: 0, animation: 'pf-power-flash 0.95s ease-out forwards' }} />
+            {Array.from({ length: 7 }, (_, i) => (
+              <span key={i} style={{ position: 'absolute', left: `${6 + i * 13}%`, bottom: '6%', fontSize: Math.round(def.w * (0.13 + (i % 2) * 0.05)), color: '#fde68a', textShadow: '0 0 12px #f59e0b', opacity: 0, animation: `pf-power-arrow ${0.85 + (i % 3) * 0.12}s ${i * 0.06}s ease-out forwards` }}>
+                ▲
+              </span>
+            ))}
+            <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', transform: side === 'opp' ? 'rotate(180deg)' : undefined, animation: 'pf-heal-num 1.2s ease-out forwards', opacity: 0 }}>
+              <span style={{ fontSize: Math.min(92, def.w * 0.34), fontWeight: 900, color: '#fff', WebkitTextStroke: '3px #b45309', textShadow: '0 0 14px #f59e0b, 0 4px 8px rgba(0,0,0,0.9)' }}>+{powerFx.amount}</span>
+              <span style={{ fontSize: Math.min(26, def.w * 0.1), fontWeight: 900, color: '#fff', letterSpacing: 2, textShadow: '0 0 10px #f59e0b, 0 2px 4px rgba(0,0,0,0.9)' }}>POWER UP</span>
+            </div>
+          </div>
+        )}
+        {/* ドロー：デッキから、手札へ、裏向きのカードが、1枚ずつ、曲線を描いて飛んでいく */}
+        {drawFx && drawFx.kind === 'draw' && (() => {
+          const handDef = ZONE_BY_KEY.get('hand')
+          if (!handDef) return null
+          const ex = handDef.x + handDef.w / 2 - (def.x + def.w / 2)
+          const ey = handDef.y + handDef.h / 2 - (def.y + def.h / 2)
+          const back = backStyleOf('deck')
+          return (
+            <div key={drawFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 46, pointerEvents: 'none' }}>
+              {Array.from({ length: Math.min(drawFx.count, 10) }, (_, i) => (
+                <Flight key={i} uid={`draw${drawFx.id}-${i}`} w={def.w} h={def.h} sx={0} sy={0} ex={ex} ey={ey} dur={0.7} delay={i * 0.09} color="#8fb4ff" trail={2} s1={0.55} r1={i % 2 ? 8 : -8} fadeAt={0.9} line={i === 0}>
+                  <div style={{ position: 'absolute', inset: 0, borderRadius: 10, background: `linear-gradient(145deg, ${back.from}, ${back.to})`, border: `4px solid ${back.border}`, boxSizing: 'border-box', boxShadow: '0 6px 14px rgba(0,0,0,0.6)' }} />
+                </Flight>
+              ))}
+            </div>
+          )
+        })()}
         {/* ライフが減ったときの演出：枠が赤く光って揺れ、ハートが割れて、破片が飛び散り、「LIFE −n」が浮かぶ */}
         {lifeFx && lifeFx.kind === 'life' && (() => {
           const m = Math.min(def.w, def.h)
@@ -1167,20 +1304,9 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
         {/* ホロメンの場所が入れかわったときの演出：元の枠から、この枠へ、滑って動いてくる（そのあいだ、枠の中身は、隠しておく） */}
         {swapFx && swapFx.kind === 'swap' && swapDef && (
           <div key={swapFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 41, pointerEvents: 'none' }}>
-            <div
-              style={
-                {
-                  position: 'absolute',
-                  inset: 0,
-                  '--dx': `${swapDef.x + swapDef.w / 2 - (def.x + def.w / 2)}px`,
-                  '--dy': `${swapDef.y + swapDef.h / 2 - (def.y + def.h / 2)}px`,
-                  animation: 'pf-swap-in 0.52s cubic-bezier(.3,.7,.3,1) both',
-                  filter: 'drop-shadow(0 10px 14px rgba(0,0,0,0.6))',
-                } as CSSProperties
-              }
-            >
-              {swapFx.card.image_url ? <img src={swapFx.card.image_url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} /> : <div style={{ width: '100%', height: '100%', borderRadius: 10, background: '#26324f' }} />}
-            </div>
+            <Flight uid={`swap${swapFx.id}`} w={def.w} h={def.h} sx={swapDef.x + swapDef.w / 2 - (def.x + def.w / 2)} sy={swapDef.y + swapDef.h / 2 - (def.y + def.h / 2)} ex={0} ey={0} dur={0.72} color="#4ce0e6" trail={3} s0={1.04} s1={1}>
+              {swapFx.card.image_url ? <img src={swapFx.card.image_url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', filter: 'drop-shadow(0 10px 14px rgba(0,0,0,0.6))' }} /> : <div style={{ width: '100%', height: '100%', borderRadius: 10, background: '#26324f' }} />}
+            </Flight>
           </div>
         )}
         {/* エールがついたときの演出：エールの色の光が、広がって、きらきらが集まる */}
@@ -1227,23 +1353,14 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
         {downFx && downFx.kind === 'down' && downDef && (
           <div key={downFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 40, pointerEvents: 'none' }}>
             <div style={{ position: 'absolute', inset: 0, borderRadius: 12, background: '#ef4444', animation: 'pf-down-flash 0.8s ease-out forwards' }} />
-            <div
-              style={
-                {
-                  position: 'absolute',
-                  inset: 0,
-                  '--dx': `${downDef.x + downDef.w / 2 - (def.x + def.w / 2)}px`,
-                  '--dy': `${downDef.y + downDef.h / 2 - (def.y + def.h / 2)}px`,
-                  animation: 'pf-down-card 1.1s ease-in forwards',
-                } as CSSProperties
-              }
-            >
+            {/* ダウンしたカードは、少し震えてから、アーカイブへ、曲線を描いて飛んでいく */}
+            <Flight uid={`down${downFx.id}`} w={def.w} h={def.h} sx={0} sy={0} ex={downDef.x + downDef.w / 2 - (def.x + def.w / 2)} ey={downDef.y + downDef.h / 2 - (def.y + def.h / 2)} dur={0.95} delay={0.3} color="#ff6a5a" trail={3} s1={0.55} r1={-14} fadeAt={0.85}>
               {downFx.card.image_url ? (
                 <img src={downFx.card.image_url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 10, display: 'block' }} />
               ) : (
                 <div style={{ width: '100%', height: '100%', borderRadius: 10, background: '#26324f' }} />
               )}
-            </div>
+            </Flight>
             <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 58, fontWeight: 900, color: '#fff', letterSpacing: 2, textShadow: '0 0 12px #ef4444, 0 3px 6px rgba(0,0,0,0.9)', animation: 'pf-down-text 1s ease-out forwards' }}>DOWN</div>
             {/* ダウンさせたときも、ダメージの数字を出す（ダウンしなかったときと同じ、赤い数字） */}
             {downFx.amount !== undefined && downFx.amount > 0 && (
@@ -1254,7 +1371,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           </div>
         )}
         {/* デッキにドラッグしているあいだ：上半分＝デッキトップ、下半分＝デッキの一番下（相手側は、盤面ごと回転しているので、画面の上下に合わせる） */}
-        {isDeck &&
+        {halves &&
           over &&
           (['top', 'bottom'] as const).map((pos) => {
             const active = p.overPos === pos
@@ -1291,7 +1408,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
         {def.key === 'hand' && <Badge n={cards.length} />}{/* 手札の枚数：枠の右下に、いつも出す（相手の手札も、枚数は見える） */}
       </div>
       {/* デッキにカードを戻すとき：デッキの右横に、どこへ入るかの案内を出す（画面の上半分＝デッキトップ、下半分＝デッキアンダー）。盤面の外にはみ出ても見えるよう、画面に直接出す */}
-      {isDeck && over && zoneRef.current && <DeckReturnHelper rect={zoneRef.current.getBoundingClientRect()} active={p.overPos} />}
+      {halves && over && zoneRef.current && <DeckReturnHelper rect={zoneRef.current.getBoundingClientRect()} active={p.overPos} yell={def.key === 'yellDeck'} />}
       {def.labelBelow && (
         // 名前は、カードの上に、小さく出す（相手側は、盤面ごと反対向きになる）
         <span style={{ position: 'absolute', left: def.x, top: def.y - 32, width: def.w, textAlign: 'center', fontWeight: 800, fontSize: 26, lineHeight: 1.1, color: def.color, textShadow: '0 1px 3px rgba(0,0,0,0.9)', pointerEvents: 'none' }}>
@@ -1300,7 +1417,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
       )}
       {/* 推しステージスキルを持つ推しホロメン：カードの右上に、使ったかどうかのアイコンを出す（クリックで、使用済み⇄未使用）。使用済みは、灰色にして、チェックを付ける */}
       {stageSkill && (() => {
-        const size = Math.max(34, Math.min(56, Math.round(def.w * 0.26)))
+        const h = Math.max(30, Math.min(46, Math.round(def.w * 0.17)))
         return (
           <button
             type="button"
@@ -1313,24 +1430,25 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
             aria-pressed={stageUsed}
             style={{
               position: 'absolute',
-              left: def.x + def.w - size - 6,
+              right: HALF_W - (def.x + def.w) + 6,
               top: def.y + 6,
-              width: size,
-              height: size,
+              height: h,
+              padding: `0 ${Math.round(h * 0.32)}px`,
               zIndex: 16,
-              borderRadius: '50%',
+              borderRadius: 999,
               boxSizing: 'border-box',
               border: `3px solid ${stageUsed ? '#6b7280' : '#fff'}`,
-              background: stageUsed ? '#4b5563' : 'radial-gradient(circle at 35% 30%, #fff7ae 0%, #ffd76a 45%, #d97706 100%)',
+              background: stageUsed ? '#4b5563' : 'linear-gradient(180deg, #fff7ae 0%, #ffd76a 45%, #d97706 100%)',
               color: stageUsed ? '#d1d5db' : '#5a3300',
               filter: stageUsed ? 'grayscale(1)' : 'none',
               opacity: stageUsed ? 0.9 : 1,
-              fontSize: Math.round(size * 0.55),
+              fontSize: Math.round(h * 0.5),
               fontWeight: 900,
               lineHeight: 1,
-              display: 'grid',
-              placeItems: 'center',
-              padding: 0,
+              whiteSpace: 'nowrap',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
               cursor: 'pointer',
               pointerEvents: p.moveMode ? 'none' : 'auto',
               animation: stageFx ? 'pf-stage-icon 0.9s ease-out' : stageUsed ? undefined : 'pf-stage-idle 2.4s ease-in-out infinite',
@@ -1338,7 +1456,8 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
               boxShadow: '0 2px 6px rgba(0,0,0,0.6)',
             }}
           >
-            <span aria-hidden="true">{stageUsed ? '✓' : '★'}</span>
+            {stageUsed && <span aria-hidden="true">✓</span>}
+            ステージ
           </button>
         )
       })()}
@@ -1441,6 +1560,13 @@ function Half({ side, p, style }: { side: Side; p: BoardProps; style: CSSPropert
           <HandActionButton label="並び替え" title="手札を、ホロメン（2nd→1st→Debut）→サポート→その他の順に並べ替えます" disabled={handCount < 2} onClick={() => p.onHandSort(side)} />
         </div>
       )}
+      {/* ホルダーの上：ホルダーのカードを、全て、デッキの上／下へ戻す（エールは、エールデッキへ）。対戦中、相手の側には出さない */}
+      {!concealsSide(p, side) && !p.readOnly && (
+        <div onClick={(e) => e.stopPropagation()} style={{ position: 'absolute', left: row.holder.x, top: handDef.y - 62, width: row.holder.w, height: 52, display: 'flex', gap: 10, zIndex: 15 }}>
+          <HandActionButton label="上に戻す" title="ホルダーのカードを、全て、デッキの一番上に戻します（エールは、エールデッキの一番上）" disabled={p.state[zoneId(side, 'handHolder')].length === 0} onClick={() => p.onHolderReturn(side, 'top')} small />
+          <HandActionButton label="下に戻す" title="ホルダーのカードを、全て、デッキの一番下に戻します（エールは、エールデッキの一番下）" disabled={p.state[zoneId(side, 'handHolder')].length === 0} onClick={() => p.onHolderReturn(side, 'bottom')} small />
+        </div>
+      )}
       {/* バックステージの範囲を示す印 */}
       <div style={{ position: 'absolute', left: bx, top: by, width: bw, height: 14, borderLeft: '3px solid #8fa3ad', borderRight: '3px solid #8fa3ad', borderBottom: '3px solid #8fa3ad', pointerEvents: 'none' }} />
       <span style={{ position: 'absolute', left: bx, top: by + 18, width: bw, textAlign: 'center', fontSize: 30, color: '#8fa3ad', pointerEvents: 'none' }}>バックステージ</span>
@@ -1451,7 +1577,7 @@ function Half({ side, p, style }: { side: Side; p: BoardProps; style: CSSPropert
 // 手札の左のボタン（手札の枠の左の、空いている場所に置く）
 const HAND_BTN_X = 14
 const HAND_BTN_W = 82
-function HandActionButton({ label, title, disabled, onClick }: { label: string; title: string; disabled: boolean; onClick: () => void }) {
+function HandActionButton({ label, title, disabled, onClick, small = false }: { label: string; title: string; disabled: boolean; onClick: () => void; small?: boolean }) {
   return (
     <button
       type="button"
@@ -1465,7 +1591,7 @@ function HandActionButton({ label, title, disabled, onClick }: { label: string; 
         background: 'rgba(6,18,23,0.88)',
         color: '#fff',
         fontWeight: 800,
-        fontSize: 24,
+        fontSize: small ? 22 : 24,
         lineHeight: 1.2,
         cursor: disabled ? 'not-allowed' : 'pointer',
         opacity: disabled ? 0.4 : 1,

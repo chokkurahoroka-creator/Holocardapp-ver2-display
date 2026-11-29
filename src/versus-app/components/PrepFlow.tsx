@@ -1,7 +1,7 @@
 // このファイルは、管理画面（horoka-admin）から、同期したコピーです。直接は、直さないでください（node scripts/sync-versus.mjs で、上書きされます）。直すときは、管理画面側のファイルを直して、同期してください。
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { preparingSide, HAND_SIZE, type PrepState, type Side } from '../utils/playfield'
+import { preparingSide, HAND_SIZE, type PlayCard, type PrepState, type Side } from '../utils/playfield'
 
 // 対戦の準備（ターンが始まる前）の、画面。
 //   1 デッキをセット → 2 じゃんけん → 3 勝った人が、先攻・後攻を決める → 4 先攻が準備（7枚引く・マリガン・ホロメンをセット）→ 準備完了
@@ -35,6 +35,9 @@ export type PrepFlowProps = {
   centerSet: boolean // センターに、ホロメンがいる
   onDraw: () => void
   onMulligan: () => void
+  bottomNeed: number // 2回目以降のマリガンで、手札から、デッキのアンダーに置く枚数（0＝選ぶ必要なし）
+  handCards: PlayCard[] // いまの手札
+  onBottom: (uids: string[]) => void // 選んだカードを、デッキのアンダーに置く
   onReady: () => void
   // ルーム（相手を待っている間も、招待URLのコピーと、退出ができるように）
   roomCode: string
@@ -182,7 +185,7 @@ export function PrepFlow(p: PrepFlowProps) {
     // 相手が準備しているあいだ：相手の操作（手札を引く・マリガン）の様子を、手札の中身は伏せて、回数だけ見せる
     const oppTimes = prep.mulligan.opp
     const oppDrawn = prep.drawn.opp
-    const sub = !oppDrawn ? '手札を引いています…' : oppTimes > 0 ? `マリガン ${oppTimes}回目（手札を引き直しました）` : '手札を確認しています…'
+    const sub = !oppDrawn ? '手札を引いています…' : oppTimes >= 2 ? `マリガン ${oppTimes}回目（手札を引き直して、${oppTimes - 1}枚を、デッキの下に置きます）` : oppTimes > 0 ? `マリガン ${oppTimes}回目（手札を引き直しました）` : '手札を確認しています…'
     return (
       <Waiting
         room={room}
@@ -196,25 +199,70 @@ export function PrepFlow(p: PrepFlowProps) {
   const drawn = prep.drawn.me
   const times = prep.mulligan.me
   return (
-    <div role="region" aria-label="準備" title="① 7枚引く　② 必要ならマリガン（1回目：手札を全てデッキに戻して、シャッフルして、7枚引き直す。2回目以降：手札を、デッキの下に戻して、7枚引き直す）　③ 手札からホロメンをステージにセット（センターは必ず。相手には見えません）　④ 準備完了" className="fixed left-2 right-2 z-[74] mx-auto flex max-w-2xl flex-col gap-1.5 rounded-lg border-2 border-[#4ce0e6] bg-[#061217]/95 px-3 py-2 text-xs text-[#d7eef2] shadow-lg" style={{ top: 'calc(62px + env(safe-area-inset-top, 0px))' }}>
+    <div role="region" aria-label="準備" title="① 7枚が、自動で引かれます　② 必要ならマリガン（手札を全てデッキに戻して、シャッフルして、7枚引き直す。n回目のときは、そのあと、手札から(n−1)枚を、デッキの下に置く）　③ 手札からホロメンをステージにセット（センターは必ず。相手には見えません）　④ 準備完了" className="fixed left-2 right-2 z-[74] mx-auto flex max-w-2xl flex-col gap-1.5 rounded-lg border-2 border-[#4ce0e6] bg-[#061217]/95 px-3 py-2 text-xs text-[#d7eef2] shadow-lg" style={{ top: 'calc(62px + env(safe-area-inset-top, 0px))' }}>
       <p className="font-bold text-[#4ce0e6]">
         対戦の準備：あなた（{firstLabel('me')}）{times > 0 ? `（マリガン ${times}回）` : ''}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {!drawn ? (
+          // 最初の7枚は、自動で引く。何かの理由で、引けていないときだけ、ボタンから引ける
           <button type="button" className="btn-primary" onClick={p.onDraw}>
             {HAND_SIZE}枚引く
           </button>
         ) : (
-          <button type="button" className="btn-secondary" onClick={p.onMulligan} title={times === 0 ? '手札を全てデッキに戻して、シャッフルして、7枚を引き直します' : '手札の7枚を、デッキの下に戻して（シャッフルしません）、7枚を引き直します'}>
-            マリガン（{HAND_SIZE}枚引き直す）
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={p.bottomNeed > 0}
+            onClick={p.onMulligan}
+            title={times === 0 ? '手札を全てデッキに戻して、シャッフルして、7枚を引き直します' : `手札を全てデッキに戻して、シャッフルして、7枚を引き直したあと、手札から${times}枚を選んで、デッキの下に置きます`}
+          >
+            マリガン（{times + 1}回目{times >= 1 ? `：${times}枚をデッキの下へ` : ''}）
           </button>
         )}
         <span className="text-[#9fc3ca]">手札 {p.handCount}</span>
-        <button type="button" className="btn-primary ml-auto" disabled={!drawn || !p.centerSet} onClick={p.onReady} title={!drawn ? '先に、手札を引いてください' : !p.centerSet ? 'センターに、ホロメンをセットしてください' : ''}>
+        <button type="button" className="btn-primary ml-auto" disabled={!drawn || !p.centerSet || p.bottomNeed > 0} onClick={p.onReady} title={!drawn ? '先に、手札を引いてください' : p.bottomNeed > 0 ? `手札から${p.bottomNeed}枚を選んで、デッキの下に置いてください` : !p.centerSet ? 'センターに、ホロメンをセットしてください' : ''}>
           準備完了
         </button>
       </div>
+      {p.bottomNeed > 0 && <BottomPicker need={p.bottomNeed} cards={p.handCards} onConfirm={p.onBottom} />}
     </div>
+  )
+}
+
+// 2回目以降のマリガン：引き直した手札から、(n−1)枚を選んで、デッキのアンダー（いちばん下）に置く
+function BottomPicker({ need, cards, onConfirm }: { need: number; cards: PlayCard[]; onConfirm: (uids: string[]) => void }) {
+  const [picked, setPicked] = useState<string[]>([])
+  const toggle = (uid: string) =>
+    setPicked((cur) => {
+      if (cur.includes(uid)) return cur.filter((u) => u !== uid)
+      const next = [...cur, uid]
+      return next.length > need ? next.slice(next.length - need) : next // 枚数がいっぱいのときは、いちばん古い選択を、外す
+    })
+  return createPortal(
+    <div className="fixed inset-0 z-[96] grid place-items-center bg-black/70 p-3">
+      <div role="dialog" aria-modal="true" aria-label="デッキの下に置くカードを選ぶ" className="hud-panel w-full px-4 py-4" style={{ maxWidth: 560, background: 'var(--hud-bg, #061217)' }}>
+        <h3 className="hud-font mb-1 text-base font-bold text-white">デッキの下に置くカードを、{need}枚選んでください</h3>
+        <p className="mb-3 text-xs text-[#9fc3ca]">マリガンの{need + 1}回目：引き直した手札から、{need}枚を、デッキのアンダー（いちばん下）に置きます。選んだ枚数：{picked.length} / {need}</p>
+        <div className="mb-4 grid grid-cols-4 gap-2 sm:grid-cols-7">
+          {cards.map((c) => {
+            const idx = picked.indexOf(c.uid)
+            const on = idx >= 0
+            return (
+              <button key={c.uid} type="button" onClick={() => toggle(c.uid)} aria-pressed={on} aria-label={c.card.card_name} title={c.card.card_name} className="relative rounded-md" style={{ aspectRatio: '63 / 88', outline: on ? '3px solid #4ce0e6' : '1px solid rgba(255,255,255,0.25)', outlineOffset: on ? 2 : 0, opacity: on ? 1 : 0.85 }}>
+                {c.card.image_url ? <img src={c.card.image_url} alt="" draggable={false} className="h-full w-full rounded-md object-cover" /> : <span className="grid h-full w-full place-items-center rounded-md bg-[#26324f] p-1 text-[10px] text-white">{c.card.card_name}</span>}
+                {on && (
+                  <span className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-[#4ce0e6] text-sm font-extrabold text-[#04252a]">{idx + 1}</span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+        <button type="button" className="btn-primary w-full" disabled={picked.length !== need} onClick={() => onConfirm(picked)}>
+          選んだ{need}枚を、デッキの下に置く
+        </button>
+      </div>
+    </div>,
+    document.body
   )
 }

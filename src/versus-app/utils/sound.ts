@@ -28,6 +28,9 @@ export type SoundName =
   | 'life' // ライフが減った
   | 'stage' // 推しステージスキルの発動
   | 'debut' // 手札から、ステージにホロメンが出た
+  | 'heal' // 回復
+  | 'powerUp' // パワーアップ
+  | 'draw' // デッキから、手札へ引いた
   | 'step' // ステップの推移
   | 'skill' // 推しスキル
   | 'slide' // ホロメンの、場所の入れかえ
@@ -321,6 +324,23 @@ const RECIPES: Record<SoundName, (c: AudioContext, t: number) => void> = {
     tone(c, t + 0.3, 880, 0.3, 'triangle', 0.14)
     tone(c, t + 0.36, 1319, 0.34, 'sine', 0.12)
   },
+  // 回復：やさしく上がる、澄んだ3音
+  heal: (c, t) => {
+    ;[523, 659, 784, 1047].forEach((f, i) => tone(c, t + i * 0.07, f, 0.4, 'sine', 0.17))
+    noise(c, t, 0.4, 0.04, 'highpass', 6500)
+  },
+  // パワーアップ：力がみなぎって、駆け上がる
+  powerUp: (c, t) => {
+    tone(c, t, 220, 0.4, 'sawtooth', 0.1, 880)
+    ;[440, 554, 659, 880].forEach((f, i) => tone(c, t + 0.1 + i * 0.06, f, 0.3, 'square', 0.07))
+    tone(c, t + 0.36, 1319, 0.5, 'triangle', 0.18)
+    noise(c, t + 0.3, 0.25, 0.1, 'highpass', 4000)
+  },
+  // ドロー：カードをめくるような、軽くすべる音
+  draw: (c, t) => {
+    noise(c, t, 0.12, 0.2, 'bandpass', 1500, 3400, 1.2)
+    tone(c, t + 0.1, 520, 0.05, 'sine', 0.1, 360)
+  },
   step: (c, t) => {
     tone(c, t, 740, 0.12, 'triangle', 0.14)
     tone(c, t + 0.07, 988, 0.14, 'triangle', 0.12)
@@ -361,7 +381,7 @@ const RECIPES: Record<SoundName, (c: AudioContext, t: number) => void> = {
 }
 
 // 同じ音が、連続で鳴りすぎないよう、間隔をあける（盤面を一度に読み込んだときなど）
-const MIN_GAP_MS: Partial<Record<SoundName, number>> = { debut: 200, life: 250, slide: 150, move: 90, rest: 90, reveal: 120, power: 120, hit: 150, fly: 120, yell: 120, shuffle: 400, chip: 60 }
+const MIN_GAP_MS: Partial<Record<SoundName, number>> = { draw: 60, heal: 200, powerUp: 200, debut: 200, life: 250, slide: 150, move: 90, rest: 90, reveal: 120, power: 120, hit: 150, fly: 120, yell: 120, shuffle: 400, chip: 60 }
 const lastAt: Partial<Record<SoundName, number>> = {}
 
 export function playSound(name: SoundName): void {
@@ -389,7 +409,7 @@ export function soundsForLog(kinds: string[], opts?: { oppOnlyDice?: boolean }):
   const out: SoundName[] = []
   // ターンチェンジ・ステップの音は、画面の帯が出るときに鳴らす（TurnChangeBanner）。ログからは鳴らさない
   if (set.has('dice') && !opts?.oppOnlyDice) out.push('dice')
-  if (set.has('power')) out.push('power')
+  // パワーアップ・回復の音は、演出（pushFx）の側で鳴らす
   if (set.has('reveal')) out.push('reveal')
   if (set.has('rest')) out.push('rest')
   if (set.has('move')) out.push('move')

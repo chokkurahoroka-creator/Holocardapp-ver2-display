@@ -841,6 +841,51 @@ export function detectHits(prev: PlayState, next: PlayState): HitEvent[] {
   return out
 }
 
+// ===== 回復（ダメージが減った）・パワーアップ（パワーが増えた）を見つける（盤面の変化から。自分の操作も、相手の操作も、見つかる） =====
+export type CounterEvent = { zone: ZoneId; amount: number }
+export function detectHeals(prev: PlayState, next: PlayState): CounterEvent[] {
+  const out: CounterEvent[] = []
+  for (const side of ['me', 'opp'] as const) {
+    for (const k of STAGE_ZONE_KEYS) {
+      const id = zoneId(side, k)
+      if (prev[id] === next[id]) continue
+      const sameUnit = prev[id].length > 0 && next[id].length > 0 && prev[id][0]!.uid === next[id][0]!.uid
+      const diff = unitDamage(prev[id]) - unitDamage(next[id])
+      if (sameUnit && diff > 0) out.push({ zone: id, amount: diff })
+    }
+  }
+  return out
+}
+export function detectPowerUps(prev: PlayState, next: PlayState): CounterEvent[] {
+  const out: CounterEvent[] = []
+  for (const side of ['me', 'opp'] as const) {
+    for (const k of STAGE_ZONE_KEYS) {
+      const id = zoneId(side, k)
+      if (prev[id] === next[id]) continue
+      const sameUnit = prev[id].length > 0 && next[id].length > 0 && prev[id][0]!.uid === next[id][0]!.uid
+      const diff = unitPower(next[id]) - unitPower(prev[id])
+      if (sameUnit && diff > 0) out.push({ zone: id, amount: diff })
+    }
+  }
+  return out
+}
+
+// ===== デッキから手札へ、カードが移った（ドロー）ことを見つける（枚数だけ。相手の手札の中身は、見せない） =====
+export type DrawEvent = { side: Side; count: number }
+export function detectDraws(prev: PlayState, next: PlayState): DrawEvent[] {
+  const out: DrawEvent[] = []
+  for (const side of ['me', 'opp'] as const) {
+    const deck = zoneId(side, 'deck')
+    const hand = zoneId(side, 'hand')
+    if (prev[deck] === next[deck] || next[deck].length >= prev[deck].length) continue
+    const was = new Set(prev[hand].map((c) => c.uid))
+    const now = new Set(next[hand].map((c) => c.uid))
+    const count = prev[deck].filter((c) => now.has(c.uid) && !was.has(c.uid)).length
+    if (count > 0 && count <= 10) out.push({ side, count })
+  }
+  return out
+}
+
 // ===== ライフが減ったことを見つける（盤面の変化から。アーツ・チップ・手動のどれで減っても、相手の画面でも、見つかる） =====
 // デッキに戻っただけのとき（リセット・再戦）は、数えない
 export type LifeLossEvent = { zone: ZoneId; amount: number }
@@ -955,16 +1000,19 @@ export function preparingSide(p: PrepState | null): Side | null {
   return p.step === 'first' ? p.first : p.step === 'second' ? flip(p.first) : null
 }
 
-// マリガン：引く枚数は、何回目でも7枚。
-//   1回目：手札を全てデッキに戻して、シャッフルして、7枚を引き直す
-//   2回目以降：シャッフルせず、手札（7枚）を、デッキの下に戻して、デッキの上から、7枚を引き直す
+// マリガン：何回目でも、手札を全てデッキに戻して、シャッフルして、7枚を引き直す。
+//   1回目：これで終わり
+//   2回目以降（n回目）：引き直したあと、手札から、(n−1)枚を選んで、デッキの下（アンダー）に置く（putHandUnderDeck）
 export const HAND_SIZE = 7
-export function mulliganHand(state: PlayState, side: Side, times: number, rnd: () => number = Math.random): PlayState {
-  const deck = zoneId(side, 'deck')
-  if (times <= 1) return drawCards(shuffleZone(returnHandToDeck(state, side), deck, rnd), side, HAND_SIZE)
+export function mulliganHand(state: PlayState, side: Side, rnd: () => number = Math.random): PlayState {
+  return drawCards(shuffleZone(returnHandToDeck(state, side), zoneId(side, 'deck'), rnd), side, HAND_SIZE)
+}
+// 手札から、選んだカードを、デッキのアンダー（いちばん下）に置く（選んだ順に、下へ入れる）
+export function putHandUnderDeck(state: PlayState, side: Side, uids: string[]): PlayState {
+  const hand = new Set(state[zoneId(side, 'hand')].map((c) => c.uid))
   let next = state
-  for (const c of state[zoneId(side, 'hand')]) next = moveCard(next, c.uid, deck, 0) // 0番目＝デッキの、いちばん下
-  return drawCards(next, side, HAND_SIZE)
+  for (const uid of uids) if (hand.has(uid)) next = moveCard(next, uid, zoneId(side, 'deck'), 0) // 0番目＝デッキの、いちばん下
+  return next
 }
 
 // 準備の間に、2人の保存が重なったときの、混ぜ方。「先へ進んだ状態」を優先し、自分の側の項目は、自分のものを使う

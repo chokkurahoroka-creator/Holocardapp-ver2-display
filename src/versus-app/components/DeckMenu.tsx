@@ -63,7 +63,7 @@ export function DeckMenu({ anchor, title, side, kind, deckCount, returnCount, on
   ]
 
   // デッキの左側に出す。入らなければ右側。画面の外に出ないよう、位置を整える
-  const height = kind === 'yellDeck' ? 46 + ITEM_H * 3 + 24 : 46 + ITEM_H * 7 + ITEM_H + 24
+  const height = kind === 'yellDeck' ? 46 + ITEM_H * 3 + 24 + 8 : 46 + ITEM_H * 7 + ITEM_H + 24 + 8
   let left = anchor.left - 10 - MENU_W
   if (left < 8) left = anchor.right + 10
   left = Math.max(8, Math.min(left, window.innerWidth - MENU_W - 8))
@@ -104,9 +104,22 @@ export function DeckMenu({ anchor, title, side, kind, deckCount, returnCount, on
             ))}
           </div>
         )}
-        <button type="button" role="menuitem" disabled={deckCount < 2} onClick={() => onAction('shuffle')} className={`w-full text-center px-4 ${itemClass}`} style={{ minHeight: ITEM_H }}>
-          シャッフル
-        </button>
+        {/* シャッフル：いちばん使うので、目立つ色の、大きなボタンにする */}
+        <div className="px-2 pb-1 pt-0.5">
+          <button
+            type="button"
+            role="menuitem"
+            disabled={deckCount < 2}
+            onClick={() => onAction('shuffle')}
+            className="flex w-full items-center justify-center gap-2 rounded-lg font-extrabold text-base active:brightness-90 disabled:opacity-35"
+            style={{ minHeight: ITEM_H + 4, color: '#04232a', background: `linear-gradient(180deg, ${side === 'me' ? '#8ff3f7' : '#ffc08f'}, ${accent})`, border: '2px solid rgba(255,255,255,0.85)', boxShadow: `0 0 14px ${accent}99, 0 2px 6px rgba(0,0,0,0.5)` }}
+          >
+            <span aria-hidden="true" style={{ fontSize: 20 }}>
+              🔀
+            </span>
+            シャッフル
+          </button>
+        </div>
         {kind === 'yellDeck' ? (
           <button
             type="button"
