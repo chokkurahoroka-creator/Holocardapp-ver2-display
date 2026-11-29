@@ -32,6 +32,7 @@ import {
   attackTargetZones,
   calcArtDamage,
   drawToHandHolder,
+  detectDebuts,
   detectHits,
   detectLifeLoss,
   detectUnitMoves,
@@ -564,11 +565,11 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   // ms：演出を、盤面に出しておく時間。ブルームの演出は、相手の画面へは送らない（それぞれの画面で、盤面の変化から出す）
   const fxBusyUntil = useRef(0) // エールがつく演出が、終わる時刻
   const pushFx = (fx: PlayFxInput, emit = true, ms = 1300) => {
-    if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell' && fx.kind !== 'swap' && fx.kind !== 'life' && fx.kind !== 'stage') versus?.onEmit({ kind: 'fx', fx })
+    if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell' && fx.kind !== 'swap' && fx.kind !== 'life' && fx.kind !== 'stage' && fx.kind !== 'debut') versus?.onEmit({ kind: 'fx', fx })
     // エールがつく演出が、いつ終わるか（ステップの帯は、それが終わってから出す）
     if (fx.kind === 'yell' || fx.kind === 'fly') fxBusyUntil.current = Math.max(fxBusyUntil.current, Date.now() + ms)
     // エールが、ホロメンへ飛ぶときは、ついたときの音（yell）を鳴らすので、飛ぶ音は鳴らさない
-    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'life' ? 'life' : fx.kind === 'stage' ? 'stage' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
+    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'life' ? 'life' : fx.kind === 'stage' ? 'stage' : fx.kind === 'debut' ? 'debut' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
     const id = ++fxSeq.current
     setFxList((l) => [...l, { ...fx, id }])
     window.setTimeout(() => setFxList((l) => l.filter((f) => f.id !== id)), ms)
@@ -1303,6 +1304,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     for (const b of detectBlooms(prev, state)) pushFx({ kind: 'bloom', zone: b.zone, stage: b.stage, label: b.label }, false, 1900)
     for (const h of detectHits(prev, state)) pushFx({ kind: 'hit', zone: h.zone, amount: h.amount }, false, 1100)
     for (const l of detectLifeLoss(prev, state)) pushFx({ kind: 'life', zone: l.zone, amount: l.amount }, false, 1300) // ライフが減った：赤い光・割れたハート・音
+    for (const d of detectDebuts(prev, state)) pushFx({ kind: 'debut', zone: d.zone, card: d.card }, false, 1000) // 手札から、空いている枠にホロメンが出た：登場の演出
     for (const m of detectUnitMoves(prev, state)) pushFx({ kind: 'swap', from: m.from, to: m.to, card: m.card }, false, 620) // ホロメンの、場所の入れかえ：滑って動く
     for (const y of detectYellAttaches(prev, state)) pushFx({ kind: 'yell', zone: y.zone, cards: y.cards }, false, 1300) // エールがついた：光と音（どの操作でついても、相手がつけても、出る）
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2368,7 +2370,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
           {/* カードのプレビュー（大きな画像と、固有スキル・アーツの効果）と、選んでいるカードの操作 */}
           <section className="hud-panel p-3">
             <h3 className="hud-font text-white text-sm font-bold mb-2">カードのプレビュー</h3>
-            {preview ? <CardPreview card={preview} imageWidth={isTouch ? 150 : 210} /> : <p className="text-xs text-[#9fc3ca]">{isTouch ? 'カードをタップすると、ここに大きく表示します' : 'カードをクリックすると、ここに大きく表示します'}</p>}
+            {preview ? <CardPreview card={preview} imageWidth={isTouch ? 150 : 210} zoomable={!isTouch} /> : <p className="text-xs text-[#9fc3ca]">{isTouch ? 'カードをタップすると、ここに大きく表示します' : 'カードをクリックすると、ここに大きく表示します'}</p>}
 
             {!isTouch && selected && selectedUnit && (
               <div className="mt-3 pt-3 border-t border-[#143844]">

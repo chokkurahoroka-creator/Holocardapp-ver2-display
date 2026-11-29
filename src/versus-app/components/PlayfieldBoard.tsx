@@ -20,7 +20,7 @@ export type DragItem = NonNullable<PlayDrag>
 export type PickState = { zones: ZoneId[]; color: string; weak?: ZoneId[] } // weak：光らないが、クリックはできる枠（エールが足りないアーツを、確認のうえで使うホロメン）
 
 // アニメーション。shuffle: そのゾーンのカードをシャッフルする動き／down: ダメージで倒されたホロメンが、アーカイブへ飛んでいく動き
-export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'life'; zone: ZoneId; amount: number } | { kind: 'stage'; zone: ZoneId; title: string } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // stage：推しステージスキルの発動（推しのカードの枠に、金色の光とリングが広がる。盤面の変化から、それぞれの画面で出す）／ life：ライフが減った（その枠が、赤く光って揺れ、割れたハートと「LIFE −n」が出る。盤面の変化から、それぞれの画面で出す）／ swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
+export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'life'; zone: ZoneId; amount: number } | { kind: 'stage'; zone: ZoneId; title: string } | { kind: 'debut'; zone: ZoneId; card: DeckCard } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // debut：手札などから、空いている枠に、ホロメンが出た（上から降りてきて、着地する。盤面の変化から、それぞれの画面で出す）／ stage：推しステージスキルの発動（推しのカードの枠に、金色の光とリングが広がる。盤面の変化から、それぞれの画面で出す）／ life：ライフが減った（その枠が、赤く光って揺れ、割れたハートと「LIFE −n」が出る。盤面の変化から、それぞれの画面で出す）／ swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
 export type PlayFx = PlayFxInput & { id: number }
 
 const FX_CSS = `
@@ -46,6 +46,10 @@ const FX_CSS = `
 @keyframes pf-hit-shake{0%,100%{transform:translate(0,0)}15%{transform:translate(-14px,6px)}30%{transform:translate(12px,-6px)}45%{transform:translate(-10px,4px)}60%{transform:translate(8px,-4px)}75%{transform:translate(-4px,2px)}}
 @keyframes pf-hit-num{0%{transform:translateY(24px) scale(.4);opacity:0}18%{transform:translateY(0) scale(1.25);opacity:1}60%{transform:translateY(-8px) scale(1);opacity:1}100%{transform:translateY(-70px) scale(1);opacity:0}}
 @keyframes pf-hit-ring{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1.35);opacity:0}}
+@keyframes pf-debut-drop{0%{transform:translateY(-75%) scale(1.7) rotate(-8deg);opacity:0}28%{opacity:1}58%{transform:translateY(0) scale(.94) rotate(0)}78%{transform:translateY(-5%) scale(1.04)}100%{transform:translateY(0) scale(1)}}
+@keyframes pf-debut-fade{0%{opacity:1}100%{opacity:0}}
+@keyframes pf-debut-ring{0%,55%{transform:scale(.6);opacity:0}60%{opacity:.95}100%{transform:scale(1.6);opacity:0}}
+@keyframes pf-debut-text{0%,50%{opacity:0;transform:scale(.6)}66%{opacity:1;transform:scale(1.15)}100%{opacity:0;transform:translateY(-16px) scale(1)}}
 @keyframes pf-stage-ring{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1.5);opacity:0}}
 @keyframes pf-stage-beam{0%{transform:rotate(var(--r)) scaleY(0);opacity:0}30%{opacity:1}100%{transform:rotate(var(--r)) scaleY(1);opacity:0}}
 @keyframes pf-stage-text{0%{transform:translateY(12px) scale(.6);opacity:0}25%{transform:translateY(0) scale(1.12);opacity:1}75%{opacity:1}100%{transform:translateY(-14px) scale(1);opacity:0}}
@@ -869,12 +873,14 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
   const lifeFx = p.fx.find((f) => f.kind === 'life' && f.zone === id)
   const stageFx = p.fx.find((f) => f.kind === 'stage' && f.zone === id)
   const swapFx = p.fx.find((f) => f.kind === 'swap' && f.to === id)
+  const debutFx = p.fx.find((f) => f.kind === 'debut' && f.zone === id)
   const swapFrom = swapFx && swapFx.kind === 'swap' ? parseZone(swapFx.from) : null
   const swapDef = swapFrom ? ZONE_BY_KEY.get(swapFrom.key) : undefined
   return (
     <>
       <div
         ref={zoneRef}
+        data-pf-swap={swapFx || debutFx ? '1' : undefined} // 入れかえ・登場の演出のあいだ、枠の中身を隠す（CSSの [data-pf-swap] で）
         data-pf-zone={id}
         data-pf-halves={isDeck ? '1' : undefined}
         onDragOver={(e) => {
@@ -1091,6 +1097,19 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
             </div>
           )
         })()}
+        {/* ホロメンの登場：上から降りてきて、どん、と着地する（そのあいだ、枠の中身は、隠しておく）。着地の輪と、「DEBUT」の文字も出す */}
+        {debutFx && debutFx.kind === 'debut' && (
+          <div key={debutFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 41, pointerEvents: 'none' }}>
+            <div style={{ position: 'absolute', inset: 0, animation: 'pf-debut-drop 0.52s cubic-bezier(.3,.7,.3,1) both, pf-debut-fade 0.12s 0.52s both', filter: 'drop-shadow(0 14px 16px rgba(0,0,0,0.65))' }}>
+              {debutFx.card.image_url ? <img src={debutFx.card.image_url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} /> : <div style={{ width: '100%', height: '100%', borderRadius: 10, background: '#26324f' }} />}
+            </div>
+            <div style={{ position: 'absolute', inset: 0, borderRadius: 14, border: '6px solid #fff', boxShadow: '0 0 26px #4ce0e6', opacity: 0, animation: 'pf-debut-ring 0.8s ease-out forwards' }} />
+            <div style={{ position: 'absolute', inset: 0, borderRadius: 14, border: '4px solid #4ce0e6', opacity: 0, animation: 'pf-debut-ring 0.8s 0.08s ease-out forwards' }} />
+            <div style={{ position: 'absolute', left: 0, right: 0, top: '4%', display: 'flex', justifyContent: 'center', transform: side === 'opp' ? 'rotate(180deg)' : undefined }}>
+              <span style={{ fontSize: Math.min(36, Math.round(def.w * 0.17)), fontWeight: 900, color: '#fff', WebkitTextStroke: '2px #0e7490', letterSpacing: 3, textShadow: '0 0 12px #4ce0e6, 0 3px 6px rgba(0,0,0,0.9)', opacity: 0, animation: 'pf-debut-text 1.1s ease-out forwards' }}>DEBUT</span>
+            </div>
+          </div>
+        )}
         {/* 推しステージスキルの発動演出：推しのカードの枠に、金色のリング・光の筋・文字が広がる */}
         {stageFx && stageFx.kind === 'stage' && (
           <div key={stageFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 43, pointerEvents: 'none' }}>

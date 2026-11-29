@@ -754,7 +754,41 @@ export function detectBlooms(prev: PlayState, next: PlayState): BloomEvent[] {
 export function detectSupportCasts(prev: PlayState, next: PlayState): { card: DeckCard; side: Side }[] {
   const had = new Set((['me', 'opp'] as const).flatMap((s) => prev[zoneId(s, 'log')].map((c) => c.uid)))
   const added = (['me', 'opp'] as const).flatMap((side) => next[zoneId(side, 'log')].filter((c) => !had.has(c.uid)).map((c) => ({ card: c.card, side, seq: c.logSeq ?? 0 })))
-  return added.sort((a, b) => a.seq - b.seq).map(({ card, side }) => ({ card, side }))
+  const placed = added.sort((a, b) => a.seq - b.seq).map(({ card, side }) => ({ card, side }))
+  // ホロメンに、サポートをつけたとき（手札・SUPPORTの枠などから）も、サポートの発動として扱う（ステージの別の枠から、ユニットごと動いてきたものは、除く）
+  for (const side of ['me', 'opp'] as const) {
+    for (const k of STAGE_ZONE_KEYS) {
+      const id = zoneId(side, k)
+      if (prev[id] === next[id]) continue
+      const was = new Set(prev[id].map((c) => c.uid))
+      for (const sp of unitParts(next[id]).supports) {
+        if (was.has(sp.uid)) continue
+        const from = findCard(prev, sp.uid)
+        if (from && isSlotZone(from.zone)) continue
+        if (placed.some((p) => p.card === sp.card)) continue
+        placed.push({ card: sp.card, side })
+      }
+    }
+  }
+  return placed
+}
+
+// ===== 手札などから、空いているステージの枠に、ホロメンが出されたことを見つける（登場の演出を出すため） =====
+export type DebutEvent = { zone: ZoneId; card: DeckCard }
+export function detectDebuts(prev: PlayState, next: PlayState): DebutEvent[] {
+  const out: DebutEvent[] = []
+  for (const side of ['me', 'opp'] as const) {
+    for (const k of STAGE_ZONE_KEYS) {
+      const id = zoneId(side, k)
+      if (prev[id] === next[id] || prev[id].length > 0 || next[id].length === 0) continue
+      const top = unitParts(next[id]).holomen[0]
+      if (!top) continue
+      const from = findCard(prev, top.uid)
+      if (!from || isSlotZone(from.zone)) continue // ステージの別の枠から動いてきたものは、入れかえの演出（swap）
+      out.push({ zone: id, card: unitParts(next[id]).top?.card ?? top.card })
+    }
+  }
+  return out
 }
 
 // ===== リセットステップ =====

@@ -10,7 +10,8 @@ export type PlayLogKind = 'move' | 'reveal' | 'rest' | 'damage' | 'power' | 'shu
 export type PlayLogTone = 'power' | 'yell' | 'damage' | 'shuffle'
 // ログの文字の右側に出す、そのログのカード（小さな画像）
 export type LogThumb = { id: number; name: string; img: string | null }
-export type PlayLogDraft = { side: Side; kind: PlayLogKind; text: string; tone?: PlayLogTone; thumbs?: LogThumb[] }
+// thumbs：そのログのカード（枠のホロメンが動いたときは、いちばん上のホロメン）／under：その下に重ねていたカード（ブルーム前のホロメン・サポート・エールなど。改行して、右側に、小さく出す）
+export type PlayLogDraft = { side: Side; kind: PlayLogKind; text: string; tone?: PlayLogTone; thumbs?: LogThumb[]; under?: LogThumb[] }
 export type PlayLogEntry = PlayLogDraft & { id: number }
 
 export const PLAY_LOG_LIMIT = 200 // 残しておくログの数（古いものから消える）
@@ -89,8 +90,12 @@ function isSingleMove(a: string[], b: string[]): boolean {
   })
 }
 
-// archive：アーカイブへ送ったカード。何枚送っても、ログに出すのは、いちばん上（最後に積まれた）1枚だけ（tops から選ぶ）
-type Move = { side: Side; from: string; to: string; names: string[]; thumbs: LogThumb[]; count: number; tone?: PlayLogTone; archive: boolean; tops: { idx: number; name: string; thumb: LogThumb }[] }
+// 移動したカードを、元の場所・行き先ごとにまとめる（枠のホロメンが、エールなどごと動いたときは、1つのログにする）
+type MoveItem = { uid: string; name: string; thumb: LogThumb; tone?: PlayLogTone; visible: boolean }
+type Move = { side: Side; fromId: ZoneId; from: string; to: string; items: MoveItem[] }
+
+// ログに、全部のカードを出す上限（これを超えたときだけ、「ほか○枚」にする）
+const LOG_SHOW_MAX = 30
 
 // 移動の色分け：ホロパワー置き場に出入りするカード＝パワー関係、センター・コラボからアーカイブへ行くカード＝赤、エールのカード・エールデッキに出入りするカード＝エール関係
 function moveTone(card: PlayCard, from: ZoneId, to: ZoneId): PlayLogTone | undefined {
@@ -133,39 +138,53 @@ export function diffPlayLog(prev: PlayState, next: PlayState, opts: { conceal: b
     const from = placeName(b.zone)
     const to = pa?.key === 'deck' ? deckPlace(next, a.zone, uid) : placeName(a.zone) // デッキへ戻すときは、トップか、アンダーかも出す
     const tone = moveTone(a.card, b.zone, a.zone)
-    const key = `${side}|${from}|${to}|${tone ?? ''}`
-    const g = moves.get(key) ?? { side, from, to, names: [], thumbs: [], count: 0, tone, archive: pa?.key === 'archive', tops: [] }
-    g.count += 1
+    const key = `${side}|${b.zone}|${to}`
+    const g = moves.get(key) ?? { side, fromId: b.zone, from, to, items: [] }
     const secret = pb?.key === 'deck' && pa?.key === 'power' // デッキ → パワー（ホロパワーへ置く）は、非公開情報なので、カード名を出さない
-    if (!secret && nameVisible(opts.conceal, side, a.zone, a.card)) {
-      g.names.push(cardLabel(a.card.card))
-      g.thumbs.push(logThumb(a.card.card))
-      g.tops.push({ idx: next[a.zone].findIndex((c) => c.uid === uid), name: cardLabel(a.card.card), thumb: logThumb(a.card.card) })
-    }
+    const visible = !secret && nameVisible(opts.conceal, side, a.zone, a.card)
+    g.items.push({ uid, name: cardLabel(a.card.card), thumb: logThumb(a.card.card), tone, visible })
     moves.set(key, g)
   }
 
   const out: PlayLogDraft[] = []
   for (const g of moves.values()) {
-    // 複数枚をアーカイブへ送ったときは、いちばん上のカード（アーカイブの山の、いちばん上）1枚だけを出す
-    if (g.archive && g.tops.length > 1) {
-      const top = g.tops.reduce((a, b) => (b.idx > a.idx ? b : a))
-      g.names = [top.name]
-      g.thumbs = [top.thumb]
+    const shownItems = g.items.filter((i) => i.visible)
+    // 枠のホロメンが、重ねたカードごと動いたとき：いちばん上のホロメンを出して、下に重ねていたカードは、別の行（右側・小さく）に出す
+    let main = shownItems
+    let under: MoveItem[] = []
+    const fromKey = parseZone(g.fromId)?.key
+    if (fromKey && STAGE_KEYS.has(fromKey) && fromKey !== 'oshi' && shownItems.length > 1) {
+      const prevCards = prev[g.fromId]
+      const topUid = unitParts(prevCards).top?.uid
+      const top = shownItems.find((i) => i.uid === topUid)
+      if (top) {
+        main = [top]
+        under = shownItems.filter((i) => i !== top).sort((x, y) => prevCards.findIndex((c) => c.uid === x.uid) - prevCards.findIndex((c) => c.uid === y.uid))
+      }
     }
+    const tone = main[0]?.tone ?? g.items[0]?.tone
     const route = `${g.from} → ${g.to}`
-    // 移動（場所 → 場所）を先に出し、改行して、カード名（1枚ずつ、1行。4枚目からは、枚数）を出す。名前が見えないとき（相手の非公開のカード・デッキ → パワー）は、移動だけ
-    const shown = g.names.slice(0, 3)
-    const more = g.names.length > 3 ? `\nほか${g.names.length - 3}枚` : ''
-    const times = g.count > 1 ? ` ×${g.count}` : ''
-    const text = g.names.length === 0 ? `${route}${times}` : `${route}${times}\n${shown.join('\n')}${more}`
-    out.push({ side: g.side, kind: 'move', text, tone: g.tone, thumbs: g.thumbs.slice(0, 3) })
+    // 移動（場所 → 場所）を先に出し、改行して、カード名を、1枚ずつ、1行に出す（省略せず、全部出す）。名前が見えないとき（相手の非公開のカード・デッキ → パワー）は、移動だけ
+    const names = main.map((i) => i.name)
+    const shown = names.slice(0, LOG_SHOW_MAX)
+    const more = names.length > LOG_SHOW_MAX ? `\nほか${names.length - LOG_SHOW_MAX}枚` : ''
+    const count = under.length > 0 ? main.length : g.items.length
+    const times = count > 1 ? ` ×${count}` : ''
+    const text = names.length === 0 ? `${route}${times}` : `${route}${times}\n${shown.join('\n')}${more}`
+    out.push({
+      side: g.side,
+      kind: 'move',
+      text,
+      tone,
+      thumbs: main.slice(0, LOG_SHOW_MAX).map((i) => i.thumb),
+      under: under.length > 0 ? under.slice(0, LOG_SHOW_MAX).map((i) => i.thumb) : undefined,
+    })
   }
 
   for (const g of reveals.values()) {
-    const shown = g.names.slice(0, 3)
-    const more = g.names.length > 3 ? `\nほか${g.names.length - 3}枚` : ''
-    out.push({ side: g.side, kind: 'reveal', text: `${g.place}のカードを公開\n${shown.join('\n')}${more}`, thumbs: g.thumbs.slice(0, 3) })
+    const shown = g.names.slice(0, LOG_SHOW_MAX)
+    const more = g.names.length > LOG_SHOW_MAX ? `\nほか${g.names.length - LOG_SHOW_MAX}枚` : ''
+    out.push({ side: g.side, kind: 'reveal', text: `${g.place}のカードを公開\n${shown.join('\n')}${more}`, thumbs: g.thumbs.slice(0, LOG_SHOW_MAX) })
   }
 
   // 枠（ユニット）ごとの変化：レスト・ダメージは、いちばん上のカード（表に見えているホロメン）の情報で出す

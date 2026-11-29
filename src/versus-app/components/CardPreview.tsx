@@ -1,4 +1,6 @@
 // このファイルは、管理画面（horoka-admin）から、同期したコピーです。直接は、直さないでください（node scripts/sync-versus.mjs で、上書きされます）。直すときは、管理画面側のファイルを直して、同期してください。
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useCardDetailForPreview } from '../hooks/useCardDetailForPreview'
 import { YELL_COLOR_HEX } from '../types/artsSkills'
 import type { DeckCard } from '../utils/deckImage'
@@ -6,6 +8,26 @@ import type { DeckCard } from '../utils/deckImage'
 type Props = {
   card: DeckCard
   imageWidth?: number // カード画像の幅（px）
+  zoomable?: boolean // 画像をクリックすると、拡大表示する（PC）
+}
+
+// カード画像の拡大表示（画面の中央に大きく出す。クリック・Escで閉じる）
+function CardZoom({ card, onClose }: { card: DeckCard; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  const h = typeof window === 'undefined' ? 800 : window.innerHeight
+  const w = Math.round(Math.min((typeof window === 'undefined' ? 1200 : window.innerWidth) - 48, (h - 48) * (63 / 88), 640))
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={`${card.card_name}（拡大）`} className="fixed inset-0 z-[98] grid cursor-zoom-out place-items-center bg-black/80 p-4" onClick={onClose}>
+      <img src={card.image_url ?? ''} alt={card.card_name} draggable={false} style={{ width: w, height: Math.round(w * (88 / 63)), objectFit: 'cover', borderRadius: 16, boxShadow: '0 12px 50px rgba(0,0,0,0.85)', border: '3px solid rgba(255,255,255,0.9)' }} />
+    </div>,
+    document.body
+  )
 }
 
 // エールのコスト（色の丸と、その数）
@@ -23,8 +45,9 @@ function CostDots({ cost }: { cost: { color: string; count: number }[] }) {
 }
 
 // カードのプレビュー。大きな画像の横に、カード名・種類・HP・固有スキル・アーツの効果を並べる
-export function CardPreview({ card, imageWidth = 210 }: Props) {
+export function CardPreview({ card, imageWidth = 210, zoomable = false }: Props) {
   const { detail, loading, error } = useCardDetailForPreview(card.id)
+  const [zoom, setZoom] = useState(false)
   const imageHeight = Math.round(imageWidth * (88 / 63))
   const skills = detail?.skills.filter((s) => s.title || s.text) ?? []
   const arts = detail?.arts.filter((a) => a.name || a.effectText || a.damage) ?? []
@@ -33,13 +56,22 @@ export function CardPreview({ card, imageWidth = 210 }: Props) {
     <div className="flex flex-wrap gap-3">
       <div className="shrink-0">
         {card.image_url ? (
-          <img src={card.image_url} alt={card.card_name} draggable={false} style={{ width: imageWidth, height: imageHeight, objectFit: 'cover', borderRadius: 8, display: 'block', boxShadow: '0 2px 10px rgba(0,0,0,0.6)' }} />
+          <img
+            src={card.image_url}
+            alt={card.card_name}
+            draggable={false}
+            onClick={zoomable ? () => setZoom(true) : undefined}
+            title={zoomable ? 'クリックで拡大' : undefined}
+            style={{ width: imageWidth, height: imageHeight, objectFit: 'cover', borderRadius: 8, display: 'block', boxShadow: '0 2px 10px rgba(0,0,0,0.6)', cursor: zoomable ? 'zoom-in' : undefined }}
+          />
         ) : (
           <div style={{ width: imageWidth, height: imageHeight }} className="rounded-lg bg-[#26324f] text-sm text-[#9fc3ca] flex items-center justify-center text-center p-2">
             {card.card_name}
           </div>
         )}
       </div>
+
+      {zoom && zoomable && card.image_url && <CardZoom card={card} onClose={() => setZoom(false)} />}
 
       <div className="min-w-[200px] flex-1 text-xs text-[#d7eef2]">
         <div className="text-base text-white font-bold break-all leading-tight">{card.card_name}</div>

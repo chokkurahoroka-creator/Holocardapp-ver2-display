@@ -27,6 +27,7 @@ export type SoundName =
   | 'turnOpp' // 相手のターンになった（低い、2回の太鼓）
   | 'life' // ライフが減った
   | 'stage' // 推しステージスキルの発動
+  | 'debut' // 手札から、ステージにホロメンが出た
   | 'step' // ステップの推移
   | 'skill' // 推しスキル
   | 'slide' // ホロメンの、場所の入れかえ
@@ -312,6 +313,14 @@ const RECIPES: Record<SoundName, (c: AudioContext, t: number) => void> = {
     ;[1047, 1319, 1568, 2093].forEach((f, i) => tone(c, t + 0.22 + i * 0.07, f, 0.7, 'sine', 0.16))
     tone(c, t + 0.22, 523, 0.8, 'triangle', 0.12)
   },
+  // ホロメンの登場：空を切って降りてきて、どん、と着地して、きらめく
+  debut: (c, t) => {
+    noise(c, t, 0.26, 0.16, 'bandpass', 900, 300, 1.1)
+    tone(c, t + 0.26, 120, 0.22, 'sine', 0.42, 55)
+    noise(c, t + 0.26, 0.08, 0.22, 'lowpass', 1200, 300)
+    tone(c, t + 0.3, 880, 0.3, 'triangle', 0.14)
+    tone(c, t + 0.36, 1319, 0.34, 'sine', 0.12)
+  },
   step: (c, t) => {
     tone(c, t, 740, 0.12, 'triangle', 0.14)
     tone(c, t + 0.07, 988, 0.14, 'triangle', 0.12)
@@ -352,7 +361,7 @@ const RECIPES: Record<SoundName, (c: AudioContext, t: number) => void> = {
 }
 
 // 同じ音が、連続で鳴りすぎないよう、間隔をあける（盤面を一度に読み込んだときなど）
-const MIN_GAP_MS: Partial<Record<SoundName, number>> = { life: 250, slide: 150, move: 90, rest: 90, reveal: 120, power: 120, hit: 150, fly: 120, yell: 120, shuffle: 400, chip: 60 }
+const MIN_GAP_MS: Partial<Record<SoundName, number>> = { debut: 200, life: 250, slide: 150, move: 90, rest: 90, reveal: 120, power: 120, hit: 150, fly: 120, yell: 120, shuffle: 400, chip: 60 }
 const lastAt: Partial<Record<SoundName, number>> = {}
 
 export function playSound(name: SoundName): void {
