@@ -1377,12 +1377,16 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   }
 
   // 手札の左のボタン：手札を、全てデッキに戻す（シャッフルはしない）／手札を並び替える（デッキの並びと同じ：ホロメン→サポート→その他）
-  const handleHandReturnAll = (side: Side) => {
+  // 確認のモーダル（ブラウザの標準のアラートの代わり）。「戻す」で true、「やめる」・外側のクリック・Esc で false を返す
+  const [confirmDlg, setConfirmDlg] = useState<{ title: string; message: string; okLabel: string; resolve: (ok: boolean) => void } | null>(null)
+  const askConfirm = (o: { title?: string; message: string; okLabel?: string }) => new Promise<boolean>((resolve) => setConfirmDlg({ title: o.title ?? '確認', message: o.message, okLabel: o.okLabel ?? 'OK', resolve }))
+  const handleHandReturnAll = async (side: Side) => {
     if (versus && side === 'opp') return
     const n = stateRef.current[zoneId(side, 'hand')].length
     if (n === 0) return
     const who = side === 'me' ? '自分' : '相手'
-    if (!window.confirm(`${who}の手札（${n}枚）を、すべてデッキに戻しますか？\n（シャッフルはしません）`)) return
+    const ok = await askConfirm({ title: '手札を、デッキに戻す', message: `${who}の手札（${n}枚）を、すべてデッキに戻しますか？\n（シャッフルはしません）`, okLabel: '戻す' })
+    if (!ok) return
     setState((s) => returnHandToDeck(s, side))
     setMessage(`${who}の手札${n}枚を、デッキに戻しました（シャッフルはしていません）`)
   }
@@ -1696,6 +1700,11 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     if (mine.includes(side) && skillRef.current[`${side}:oshi`]) {
       setSkillUsed((m) => ({ ...m, [`${side}:oshi`]: false }))
     }
+    // 推しステージスキルは、リセットステップ（ターンが始まった側の）で、未使用（アクティブ）に戻す
+    const starter = turn.active
+    if (turn.phase === 'reset' && mine.includes(starter) && skillRef.current[`${starter}:stage`]) {
+      setSkillUsed((m) => ({ ...m, [`${starter}:stage`]: false }))
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turn])
   const turnBanner = bannerQueue[0] ?? null
@@ -1708,7 +1717,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     const handlers: BoardHandlers = {
       onTurnChange: handleTurnChange,
       onToggleFirst: toggleFirst,
-      onHandReturnAll: handleHandReturnAll,
+      onHandReturnAll: (side) => void handleHandReturnAll(side),
       onHandSort: handleHandSort,
       onInspect: (c) => {
         setPreview(c)
@@ -2041,6 +2050,15 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       {canAct && turn.phase === 'draw' && bannerSeen === turn && bannerQueue.length === 0 && <DrawStepOverlay count={state[zoneId(stepSide, 'deck')].length} title={`${stepSide === 'me' ? myDisplayName : oppDisplayName}のドローステップ`} onDraw={handleDrawStep} onSkip={() => advancePhase('yell')} />}
       <SupportCastOverlay queue={castQueue} onDone={handleCastDone} />
       <SkillCutIn cuts={cuts} onDone={handleCutDone} />
+      {confirmDlg && (
+        <ConfirmDialog
+          dlg={confirmDlg}
+          onClose={(ok) => {
+            confirmDlg.resolve(ok)
+            setConfirmDlg(null)
+          }}
+        />
+      )}
       <DiceThrowOverlay throws={diceThrows} onDone={handleDiceDone} />
       {chipInput && (() => {
         const cards = state[chipInput.zone]
@@ -2225,7 +2243,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
         </button>
         )}
       </div>
-      <div className={`grid grid-cols-1 ${fullscreen ? 'gap-2' : 'gap-4'} xl:items-start ${isTouch ? 'xl:grid-cols-[var(--pf-board-col)_92px_minmax(0,1fr)]' : 'xl:gap-x-0 xl:grid-cols-[var(--pf-log-col)_16px_var(--pf-board-col)_16px_156px_16px_minmax(0,1fr)]'}`} style={{ '--pf-board-col': boardCol, '--pf-log-col': `${layout.logW}px` } as CSSProperties}>
+      <div className={`grid grid-cols-1 ${fullscreen ? 'gap-2' : 'gap-4'} xl:items-start ${isTouch ? 'xl:grid-cols-[var(--pf-board-col)_92px_minmax(0,1fr)]' : 'xl:gap-x-0 xl:grid-cols-[var(--pf-log-col)_16px_var(--pf-board-col)_16px_76px_16px_minmax(0,1fr)]'}`} style={{ '--pf-board-col': boardCol, '--pf-log-col': `${layout.logW}px` } as CSSProperties}>
         {/* プレイログ（PC）：フィールドの左横に、縦長で置く（狭い画面では、いちばん下） */}
         {!isTouch && (
           <div className="order-last h-72 min-w-0 xl:order-first xl:sticky xl:top-2 xl:h-[calc(100dvh-110px)] xl:self-start">
@@ -3028,5 +3046,33 @@ function ColumnSplitter({ label, onStart, onMove, onNudge, onReset }: { label: s
       <span className="absolute inset-y-0 left-1/2 w-[4px] -translate-x-1/2 rounded bg-[#2a4a52] transition-colors group-hover:bg-[#4ce0e6] group-focus-visible:bg-[#4ce0e6] group-active:bg-[#4ce0e6]" />
       <span aria-hidden="true" className="absolute left-1/2 top-1/2 h-10 w-[8px] -translate-x-1/2 -translate-y-1/2 rounded bg-[#4ce0e6]/70 opacity-0 transition-opacity group-hover:opacity-100" />
     </div>
+  )
+}
+
+// 確認のモーダル（手札を戻すときなど）。標準のアラートの代わりに、画面の中央に出す
+function ConfirmDialog({ dlg, onClose }: { dlg: { title: string; message: string; okLabel: string }; onClose: (ok: boolean) => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return createPortal(
+    <div className="fixed inset-0 z-[96] grid place-items-center bg-black/65 p-4" onClick={() => onClose(false)}>
+      <div role="alertdialog" aria-modal="true" aria-label={dlg.title} className="hud-panel w-full px-5 py-4" style={{ maxWidth: 360, background: 'var(--hud-bg, #061217)' }} onClick={(e) => e.stopPropagation()}>
+        <h3 className="hud-font mb-2 text-base font-bold text-white">{dlg.title}</h3>
+        <p className="mb-4 whitespace-pre-line text-sm leading-relaxed text-[#d7eef2]">{dlg.message}</p>
+        <div className="flex gap-2">
+          <button type="button" className="btn-secondary flex-1" onClick={() => onClose(false)}>
+            やめる
+          </button>
+          <button type="button" className="btn-primary flex-1" autoFocus onClick={() => onClose(true)}>
+            {dlg.okLabel}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
   )
 }

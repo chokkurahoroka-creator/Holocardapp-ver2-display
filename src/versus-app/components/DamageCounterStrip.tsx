@@ -285,6 +285,7 @@ export function DamageCounterStrip({ compact, pending, onDragStart, onDragEnd, o
       data-pf-zone="damage-strip"
       className={`hud-panel flex flex-col items-stretch xl:h-full xl:overflow-y-auto ${compact ? 'p-1.5 gap-1 overflow-x-auto' : 'p-2 gap-3'}`}
       aria-label="チップ置き場"
+      title={hint} // 説明文は、場所をとるので、ホバーテキストにする（PCの置き場を、細くするため）
     >
       <style>{`@keyframes pf-die-roll{0%{transform:rotate(0) scale(1)}25%{transform:rotate(90deg) scale(1.08)}50%{transform:rotate(180deg) scale(1)}75%{transform:rotate(270deg) scale(1.08)}100%{transform:rotate(360deg) scale(1)}}@media (prefers-reduced-motion: reduce){button[aria-label^="サイコロ"]{animation:none!important}}`}</style>
 
@@ -367,7 +368,6 @@ export function DamageCounterStrip({ compact, pending, onDragStart, onDragEnd, o
         </div>
       </div>
 
-      {!compact && <p className="text-[10px] text-[#9fc3ca] xl:text-center leading-snug min-w-0">{hint}</p>}
     </section>
   )
 }

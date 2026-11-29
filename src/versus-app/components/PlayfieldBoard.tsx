@@ -1288,6 +1288,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
             )
           })}
         {def.kind === 'life' && cards.length > 0 && <Badge n={cards.length} />}
+        {def.key === 'hand' && <Badge n={cards.length} />}{/* 手札の枚数：枠の右下に、いつも出す（相手の手札も、枚数は見える） */}
       </div>
       {/* デッキにカードを戻すとき：デッキの右横に、どこへ入るかの案内を出す（画面の上半分＝デッキトップ、下半分＝デッキアンダー）。盤面の外にはみ出ても見えるよう、画面に直接出す */}
       {isDeck && over && zoneRef.current && <DeckReturnHelper rect={zoneRef.current.getBoundingClientRect()} active={p.overPos} />}
