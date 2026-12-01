@@ -754,8 +754,14 @@ export function detectBlooms(prev: PlayState, next: PlayState): BloomEvent[] {
 export function detectSupportCasts(prev: PlayState, next: PlayState): { card: DeckCard; side: Side }[] {
   const had = new Set((['me', 'opp'] as const).flatMap((s) => prev[zoneId(s, 'log')].map((c) => c.uid)))
   const added = (['me', 'opp'] as const).flatMap((side) => next[zoneId(side, 'log')].filter((c) => !had.has(c.uid)).map((c) => ({ card: c.card, side, seq: c.logSeq ?? 0 })))
-  const placed = added.sort((a, b) => a.seq - b.seq).map(({ card, side }) => ({ card, side }))
-  // ホロメンに、サポートをつけたとき（手札・SUPPORTの枠などから）も、サポートの発動として扱う（ステージの別の枠から、ユニットごと動いてきたものは、除く）
+  return added.sort((a, b) => a.seq - b.seq).map(({ card, side }) => ({ card, side }))
+}
+
+// ===== ホロメンに、サポートがついたことを見つける（手札・SUPPORTの枠などから。ステージの別の枠から、ユニットごと動いてきたものは、除く） =====
+// 画面の中央ではなく、そのホロメンのカードの上で、サポートが回転して発動する演出に使う
+export type SupportAttachEvent = { zone: ZoneId; card: DeckCard }
+export function detectSupportAttaches(prev: PlayState, next: PlayState): SupportAttachEvent[] {
+  const out: SupportAttachEvent[] = []
   for (const side of ['me', 'opp'] as const) {
     for (const k of STAGE_ZONE_KEYS) {
       const id = zoneId(side, k)
@@ -765,12 +771,11 @@ export function detectSupportCasts(prev: PlayState, next: PlayState): { card: De
         if (was.has(sp.uid)) continue
         const from = findCard(prev, sp.uid)
         if (from && isSlotZone(from.zone)) continue
-        if (placed.some((p) => p.card === sp.card)) continue
-        placed.push({ card: sp.card, side })
+        out.push({ zone: id, card: sp.card })
       }
     }
   }
-  return placed
+  return out
 }
 
 // ===== 手札などから、空いているステージの枠に、ホロメンが出されたことを見つける（登場の演出を出すため） =====

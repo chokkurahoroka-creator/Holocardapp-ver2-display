@@ -20,7 +20,7 @@ export type DragItem = NonNullable<PlayDrag>
 export type PickState = { zones: ZoneId[]; color: string; weak?: ZoneId[] } // weak：光らないが、クリックはできる枠（エールが足りないアーツを、確認のうえで使うホロメン）
 
 // アニメーション。shuffle: そのゾーンのカードをシャッフルする動き／down: ダメージで倒されたホロメンが、アーカイブへ飛んでいく動き
-export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'life'; zone: ZoneId; amount: number } | { kind: 'stage'; zone: ZoneId; title: string } | { kind: 'debut'; zone: ZoneId; card: DeckCard } | { kind: 'heal'; zone: ZoneId; amount: number } | { kind: 'power'; zone: ZoneId; amount: number } | { kind: 'draw'; side: Side; count: number } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // heal：回復／power：パワーアップ（その枠に、緑／金色の光と数字が浮かぶ）／ draw：デッキから手札へ、カードが飛ぶ（枚数分。裏向きのまま）／ debut：手札などから、空いている枠に、ホロメンが出た（上から降りてきて、着地する。盤面の変化から、それぞれの画面で出す）／ stage：推しステージスキルの発動（推しのカードの枠に、金色の光とリングが広がる。盤面の変化から、それぞれの画面で出す）／ life：ライフが減った（その枠が、赤く光って揺れ、割れたハートと「LIFE −n」が出る。盤面の変化から、それぞれの画面で出す）／ swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
+export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'life'; zone: ZoneId; amount: number } | { kind: 'stage'; zone: ZoneId; title: string } | { kind: 'debut'; zone: ZoneId; card: DeckCard } | { kind: 'supportOn'; zone: ZoneId; card: DeckCard } | { kind: 'heal'; zone: ZoneId; amount: number } | { kind: 'power'; zone: ZoneId; amount: number } | { kind: 'draw'; side: Side; count: number } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // supportOn：ホロメンにサポートをつけた（そのホロメンのカードの上で、サポートが、表裏に回転して発動する）／ heal：回復／power：パワーアップ（その枠に、緑／金色の光と数字が浮かぶ）／ draw：デッキから手札へ、カードが飛ぶ（枚数分。裏向きのまま）／ debut：手札などから、空いている枠に、ホロメンが出た（上から降りてきて、着地する。盤面の変化から、それぞれの画面で出す）／ stage：推しステージスキルの発動（推しのカードの枠に、金色の光とリングが広がる。盤面の変化から、それぞれの画面で出す）／ life：ライフが減った（その枠が、赤く光って揺れ、割れたハートと「LIFE −n」が出る。盤面の変化から、それぞれの画面で出す）／ swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
 export type PlayFx = PlayFxInput & { id: number }
 
 const FX_CSS = `
@@ -46,6 +46,9 @@ const FX_CSS = `
 @keyframes pf-hit-shake{0%,100%{transform:translate(0,0)}15%{transform:translate(-14px,6px)}30%{transform:translate(12px,-6px)}45%{transform:translate(-10px,4px)}60%{transform:translate(8px,-4px)}75%{transform:translate(-4px,2px)}}
 @keyframes pf-hit-num{0%{transform:translateY(24px) scale(.4);opacity:0}18%{transform:translateY(0) scale(1.25);opacity:1}60%{transform:translateY(-8px) scale(1);opacity:1}100%{transform:translateY(-70px) scale(1);opacity:0}}
 @keyframes pf-hit-ring{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1.35);opacity:0}}
+@keyframes pf-sup-flip{0%{transform:perspective(900px) translateY(40%) scale(.5) rotateY(0deg);opacity:0}16%{transform:perspective(900px) translateY(0) scale(1) rotateY(180deg);opacity:1}64%{transform:perspective(900px) translateY(0) scale(1.08) rotateY(900deg);opacity:1}82%{transform:perspective(900px) translateY(0) scale(1.08) rotateY(900deg);opacity:1}100%{transform:perspective(900px) translateY(-8%) scale(.8) rotateY(900deg);opacity:0}}
+@keyframes pf-sup-ring{0%,30%{transform:scale(.7);opacity:0}45%{opacity:.95}100%{transform:scale(1.45);opacity:0}}
+@keyframes pf-sup-text{0%,55%{opacity:0;transform:translateY(8px) scale(.7)}70%{opacity:1;transform:translateY(0) scale(1.1)}100%{opacity:0;transform:translateY(-14px) scale(1)}}
 @keyframes pf-path-draw{0%{stroke-dashoffset:1;opacity:0}12%{opacity:.9}55%{stroke-dashoffset:0;opacity:.9}100%{stroke-dashoffset:0;opacity:0}}
 @keyframes pf-heal-glow{0%{opacity:0}20%{opacity:.8}100%{opacity:0}}
 @keyframes pf-heal-plus{0%{transform:translateY(20px) scale(.5);opacity:0}25%{opacity:1}100%{transform:translateY(-90px) scale(1.1);opacity:0}}
@@ -456,7 +459,7 @@ function Badge({ n }: { n: number }) {
   )
 }
 
-// ===== 滑らかに飛ぶ演出：なめらかな曲線（ベジェ曲線）の上を、速さを変えながら動く。通り道（軌跡）の線と、あとを追う残像も出す =====
+// ===== 滑らかに飛ぶ演出：なめらかな曲線（ベジェ曲線）の上を、速さを変えながら動く。通り道（軌跡）の線も出す =====
 type FlightOpts = { lift: number; s0: number; s1: number; r0: number; r1: number; fadeAt: number | null }
 function flightFrames(sx: number, sy: number, ex: number, ey: number, o: FlightOpts): string {
   const N = 30
@@ -487,7 +490,7 @@ function flightFrames(sx: number, sy: number, ex: number, ey: number, o: FlightO
 }
 
 function Flight({
-  uid, w, h, sx, sy, ex, ey, dur, delay = 0, color, trail = 3, lift, s0 = 1, s1 = 0.7, r0 = 0, r1 = 0, fadeAt = null, line = true, children,
+  uid, w, h, sx, sy, ex, ey, dur, delay = 0, color, lift, s0 = 1, s1 = 0.7, r0 = 0, r1 = 0, fadeAt = null, line = true, children,
 }: {
   uid: string // 同じ演出の中で、重ならない名前
   w: number // 動かす絵の大きさ（枠と同じ）
@@ -499,7 +502,6 @@ function Flight({
   dur: number
   delay?: number
   color: string // 軌跡の色
-  trail?: number // 残像の数
   lift?: number
   s0?: number
   s1?: number
@@ -525,7 +527,6 @@ function Flight({
   }
   const qx = w / 2 + (sx + ex) / 2 + nx * lf * 2 // 2次ベジェの制御点（動きの中点が、lf だけふくらむように、2倍にする）
   const qy = h / 2 + (sy + ey) / 2 + ny * lf * 2
-  const ghosts = Array.from({ length: trail + 1 }, (_, k) => trail - k) // 残像（うしろ）→本体の順に描く
   return (
     <>
       <style>{css}</style>
@@ -534,11 +535,8 @@ function Flight({
           <path d={`M ${w / 2 + sx} ${h / 2 + sy} Q ${qx} ${qy} ${w / 2 + ex} ${h / 2 + ey}`} fill="none" stroke={color} strokeWidth={7} strokeLinecap="round" strokeDasharray="1" pathLength={1} style={{ filter: `drop-shadow(0 0 8px ${color})`, animation: `pf-path-draw ${dur}s ${delay}s ease-out both` }} />
         </svg>
       )}
-      {ghosts.map((k) => (
-        <div key={k} style={{ position: 'absolute', inset: 0, opacity: k === 0 ? 1 : Math.max(0.08, 0.34 - k * 0.07), animation: `${name} ${dur}s ${(delay + k * 0.05).toFixed(3)}s linear both`, willChange: 'transform' }}>
-          {children}
-        </div>
-      ))}
+      {/* カードは、1枚だけ、なめらかに動く（残像は出さない） */}
+      <div style={{ position: 'absolute', inset: 0, animation: `${name} ${dur}s ${delay}s linear both`, willChange: 'transform' }}>{children}</div>
     </>
   )
 }
@@ -968,6 +966,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
   const lifeFx = p.fx.find((f) => f.kind === 'life' && f.zone === id)
   const stageFx = p.fx.find((f) => f.kind === 'stage' && f.zone === id)
   const healFx = p.fx.find((f) => f.kind === 'heal' && f.zone === id)
+  const supFx = p.fx.find((f) => f.kind === 'supportOn' && f.zone === id)
   const powerFx = p.fx.find((f) => f.kind === 'power' && f.zone === id)
   const drawFx = def.key === 'deck' ? p.fx.find((f) => f.kind === 'draw' && f.side === side) : undefined
   const halves = isDeck || def.key === 'yellDeck' // デッキ・エールデッキ：上半分＝トップ、下半分＝アンダーへ戻せる
@@ -1020,7 +1019,8 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           const el = e.currentTarget
           const r = el.getBoundingClientRect()
           const k = r.width / (el.offsetWidth || 1) // 盤面の縮小（拡大）の倍率
-          setDockX((e.clientX - r.left) / k)
+          // 相手側の盤面は、180度回転しているので、画面の左右と、枠の中の左右が、逆になる
+          setDockX(side === 'opp' ? (r.right - e.clientX) / k : (e.clientX - r.left) / k)
         } : undefined}
         onMouseLeave={def.kind === 'hand' && !p.touchMode ? () => setDockX(null) : undefined}
         style={{
@@ -1128,7 +1128,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           const ey = toDef.y + toDef.h / 2 - (def.y + def.h / 2)
           return (
             <div key={f.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 45, pointerEvents: 'none' }}>
-              <Flight uid={`fly${f.id}`} w={def.w} h={def.h} sx={0} sy={0} ex={ex} ey={ey} dur={0.9} color="#ff9ee8" trail={3} s1={0.6} r1={-10} fadeAt={0.88}>
+              <Flight uid={`fly${f.id}`} w={def.w} h={def.h} sx={0} sy={0} ex={ex} ey={ey} dur={0.9} color="#ff9ee8" s1={0.6} r1={-10} fadeAt={0.88}>
                 {f.card.image_url ? <img src={f.card.image_url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 10, display: 'block', boxShadow: '0 0 18px rgba(255,158,232,0.8)' }} /> : <div style={{ width: '100%', height: '100%', borderRadius: 10, background: '#26324f' }} />}
               </Flight>
             </div>
@@ -1215,6 +1215,24 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
             </div>
           </div>
         )}
+        {/* サポートをホロメンにつけたときの演出：そのホロメンのカードの上で、サポートのカードが、表と裏に回転して、発動する */}
+        {supFx && supFx.kind === 'supportOn' && (() => {
+          const back = backStyleOf('deck')
+          return (
+            <div key={supFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 47, pointerEvents: 'none', display: 'grid', placeItems: 'center' }}>
+              <div style={{ position: 'absolute', inset: 0, borderRadius: 14, border: '6px solid #ff9ee8', boxShadow: '0 0 28px #ff9ee8', opacity: 0, animation: 'pf-sup-ring 1.5s ease-out forwards' }} />
+              <div style={{ position: 'relative', width: '78%', aspectRatio: '63 / 88', transformStyle: 'preserve-3d', animation: 'pf-sup-flip 1.5s cubic-bezier(.4,.1,.3,1) both', filter: 'drop-shadow(0 10px 16px rgba(0,0,0,0.7))' }}>
+                <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', borderRadius: 10, overflow: 'hidden', border: '3px solid #fff' }}>
+                  {supFx.card.image_url ? <img src={supFx.card.image_url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <div style={{ width: '100%', height: '100%', background: '#26324f' }} />}
+                </div>
+                <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', transform: 'rotateY(180deg)', borderRadius: 10, background: `linear-gradient(145deg, ${back.from}, ${back.to})`, border: `4px solid ${back.border}`, boxSizing: 'border-box' }} />
+              </div>
+              <div style={{ position: 'absolute', left: 0, right: 0, bottom: '4%', display: 'flex', justifyContent: 'center', transform: side === 'opp' ? 'rotate(180deg)' : undefined }}>
+                <span style={{ fontSize: Math.min(30, Math.round(def.w * 0.14)), fontWeight: 900, color: '#fff', WebkitTextStroke: '2px #be185d', letterSpacing: 2, textShadow: '0 0 12px #ff9ee8, 0 3px 6px rgba(0,0,0,0.9)', opacity: 0, animation: 'pf-sup-text 1.5s ease-out forwards', whiteSpace: 'nowrap' }}>SUPPORT</span>
+              </div>
+            </div>
+          )
+        })()}
         {/* 回復の演出：緑の光と、「＋」が立ちのぼって、回復した数が浮かぶ */}
         {healFx && healFx.kind === 'heal' && (
           <div key={healFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 44, pointerEvents: 'none' }}>
@@ -1254,7 +1272,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           return (
             <div key={drawFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 46, pointerEvents: 'none' }}>
               {Array.from({ length: Math.min(drawFx.count, 10) }, (_, i) => (
-                <Flight key={i} uid={`draw${drawFx.id}-${i}`} w={def.w} h={def.h} sx={0} sy={0} ex={ex} ey={ey} dur={0.7} delay={i * 0.09} color="#8fb4ff" trail={2} s1={0.55} r1={i % 2 ? 8 : -8} fadeAt={0.9} line={i === 0}>
+                <Flight key={i} uid={`draw${drawFx.id}-${i}`} w={def.w} h={def.h} sx={0} sy={0} ex={ex} ey={ey} dur={0.7} delay={i * 0.09} color="#8fb4ff" s1={0.55} r1={i % 2 ? 8 : -8} fadeAt={0.9} line={i === 0}>
                   <div style={{ position: 'absolute', inset: 0, borderRadius: 10, background: `linear-gradient(145deg, ${back.from}, ${back.to})`, border: `4px solid ${back.border}`, boxSizing: 'border-box', boxShadow: '0 6px 14px rgba(0,0,0,0.6)' }} />
                 </Flight>
               ))}
@@ -1304,7 +1322,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
         {/* ホロメンの場所が入れかわったときの演出：元の枠から、この枠へ、滑って動いてくる（そのあいだ、枠の中身は、隠しておく） */}
         {swapFx && swapFx.kind === 'swap' && swapDef && (
           <div key={swapFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 41, pointerEvents: 'none' }}>
-            <Flight uid={`swap${swapFx.id}`} w={def.w} h={def.h} sx={swapDef.x + swapDef.w / 2 - (def.x + def.w / 2)} sy={swapDef.y + swapDef.h / 2 - (def.y + def.h / 2)} ex={0} ey={0} dur={0.72} color="#4ce0e6" trail={3} s0={1.04} s1={1}>
+            <Flight uid={`swap${swapFx.id}`} w={def.w} h={def.h} sx={swapDef.x + swapDef.w / 2 - (def.x + def.w / 2)} sy={swapDef.y + swapDef.h / 2 - (def.y + def.h / 2)} ex={0} ey={0} dur={0.72} color="#4ce0e6" s0={1.04} s1={1}>
               {swapFx.card.image_url ? <img src={swapFx.card.image_url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', filter: 'drop-shadow(0 10px 14px rgba(0,0,0,0.6))' }} /> : <div style={{ width: '100%', height: '100%', borderRadius: 10, background: '#26324f' }} />}
             </Flight>
           </div>
@@ -1354,7 +1372,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           <div key={downFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 40, pointerEvents: 'none' }}>
             <div style={{ position: 'absolute', inset: 0, borderRadius: 12, background: '#ef4444', animation: 'pf-down-flash 0.8s ease-out forwards' }} />
             {/* ダウンしたカードは、少し震えてから、アーカイブへ、曲線を描いて飛んでいく */}
-            <Flight uid={`down${downFx.id}`} w={def.w} h={def.h} sx={0} sy={0} ex={downDef.x + downDef.w / 2 - (def.x + def.w / 2)} ey={downDef.y + downDef.h / 2 - (def.y + def.h / 2)} dur={0.95} delay={0.3} color="#ff6a5a" trail={3} s1={0.55} r1={-14} fadeAt={0.85}>
+            <Flight uid={`down${downFx.id}`} w={def.w} h={def.h} sx={0} sy={0} ex={downDef.x + downDef.w / 2 - (def.x + def.w / 2)} ey={downDef.y + downDef.h / 2 - (def.y + def.h / 2)} dur={0.95} delay={0.3} color="#ff6a5a" s1={0.55} r1={-14} fadeAt={0.85}>
               {downFx.card.image_url ? (
                 <img src={downFx.card.image_url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 10, display: 'block' }} />
               ) : (

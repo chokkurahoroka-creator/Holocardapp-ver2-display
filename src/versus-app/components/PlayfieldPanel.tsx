@@ -38,15 +38,14 @@ import {
   detectHits,
   detectLifeLoss,
   detectPowerUps,
+  detectSupportAttaches,
   detectUnitMoves,
   detectYellAttaches,
   emptyBackZones,
   mulliganHand,
   putHandUnderDeck,
   preparingSide,
-  restedUnitZones,
   setUnitRest,
-  wakeAllUnits,
   type PrepState,
   detectBlooms,
   detectSupportCasts,
@@ -581,11 +580,11 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   // ms：演出を、盤面に出しておく時間。ブルームの演出は、相手の画面へは送らない（それぞれの画面で、盤面の変化から出す）
   const fxBusyUntil = useRef(0) // エールがつく演出が、終わる時刻
   const pushFx = (fx: PlayFxInput, emit = true, ms = 1300) => {
-    if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell' && fx.kind !== 'swap' && fx.kind !== 'life' && fx.kind !== 'stage' && fx.kind !== 'debut' && fx.kind !== 'heal' && fx.kind !== 'power' && fx.kind !== 'draw') versus?.onEmit({ kind: 'fx', fx })
+    if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell' && fx.kind !== 'swap' && fx.kind !== 'life' && fx.kind !== 'stage' && fx.kind !== 'debut' && fx.kind !== 'heal' && fx.kind !== 'power' && fx.kind !== 'draw' && fx.kind !== 'supportOn') versus?.onEmit({ kind: 'fx', fx })
     // エールがつく演出が、いつ終わるか（ステップの帯は、それが終わってから出す）
     if (fx.kind === 'yell' || fx.kind === 'fly') fxBusyUntil.current = Math.max(fxBusyUntil.current, Date.now() + ms)
     // エールが、ホロメンへ飛ぶときは、ついたときの音（yell）を鳴らすので、飛ぶ音は鳴らさない
-    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'life' ? 'life' : fx.kind === 'stage' ? 'stage' : fx.kind === 'debut' ? 'debut' : fx.kind === 'heal' ? 'heal' : fx.kind === 'power' ? 'powerUp' : fx.kind === 'draw' ? 'draw' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
+    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'life' ? 'life' : fx.kind === 'stage' ? 'stage' : fx.kind === 'debut' ? 'debut' : fx.kind === 'supportOn' ? 'cast' : fx.kind === 'heal' ? 'heal' : fx.kind === 'power' ? 'powerUp' : fx.kind === 'draw' ? 'draw' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
     const id = ++fxSeq.current
     setFxList((l) => [...l, { ...fx, id }])
     window.setTimeout(() => setFxList((l) => l.filter((f) => f.id !== id)), ms)
@@ -1201,13 +1200,6 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       setMessage(`${name}を移す、バックの空き枠を、クリック（タップ）してください`)
     }
   }
-  const wakeAll = () => {
-    const n = restedUnitZones(stateRef.current, stepSide).length
-    if (n === 0) return setMessage('おやすみ状態のホロメンは、いません')
-    setState((s) => wakeAllUnits(s, stepSide))
-    setMessage(`おやすみ状態のホロメン${n}枚を、アクティブに戻しました`)
-  }
-
   // 光っている枠を、クリック（タップ）したとき
   const handlePickZone = (zone: ZoneId) => {
     // カウンターのつけ先
@@ -1315,16 +1307,9 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       : turn.phase === 'reset'
         ? resetMove
           ? { text: 'バックの移し先を選択', actions: [{ label: 'やめる', run: () => setResetMove(null) }] }
-          : {
-              text: 'リセットステップ',
-              hint: 'カードをクリック（タップ）して、おやすみ・バック移動などを選びます。終わったら「リセット完了」',
-              actions: [
-                { label: `おやすみを全員起こす（${restedUnitZones(state, stepSide).length}）`, run: wakeAll },
-                { label: 'リセット完了', run: () => handleTurnChange(stepSide) },
-              ],
-            }
+          : null // リセットステップ・エールステップは、下の「いまのステップ」の表示（stepBadge）だけにする
         : turn.phase === 'yell'
-          ? { text: 'エールをつけるホロメンを選択', hint: 'エールデッキの上の1枚を、つけるホロメンをクリック（タップ）します。つけるまで、ほかの操作はできません' }
+          ? null
           : turn.phase === 'performance'
             ? attack
               ? { text: attackTargetZones(state, stepOther).length > 0 ? `「${attack.art.name || 'アーツ'}」の対象を選択` : '相手にホロメンがいません', hint: '相手のコラボ・センター・バックを、クリック（タップ）します', actions: [{ label: 'やめる', run: () => setAttack(null) }] }
@@ -1332,6 +1317,11 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
                 ? { text: artFrom ? 'アーツを選択' : 'アーツを使うホロメンを選択', hint: 'センターかコラボのホロメンを、クリック（タップ）します' }
                 : { text: 'アーツを使えるホロメンがいません', hint: 'アーツがありません。「パフォーマンスステップ終了」でターンを終えます' }
             : null
+
+  // いまのステップの表示（準備・リセット・エール）：ボタンは出さず、「いま、何ステップか」だけを、同じデザインで出す。
+  // ステップを進めるのは、ターンのボタン（「リセット ステップ終了」など）。相手のターンのときは、「相手の」を付ける
+  const stepBadge = prep ? '準備ステップ' : turn.phase === 'reset' ? 'リセットステップ' : turn.phase === 'yell' ? 'エールステップ' : null
+  const stepBadgeText = stepBadge && !prep && versus && turn.active === 'opp' ? `相手の${stepBadge}` : stepBadge
 
   // ===== 盤面の変化から出す演出：サポートの発動（画面の中央）・ブルーム・ダメージを受けた枠 =====
   // 相手が動かした分も、それぞれの画面で、盤面の変化から見つけて出す（最初の読み込み・空の盤面からの変化では、出さない）
@@ -1348,6 +1338,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     for (const b of detectBlooms(prev, state)) pushFx({ kind: 'bloom', zone: b.zone, stage: b.stage, label: b.label }, false, 1900)
     for (const h of detectHits(prev, state)) pushFx({ kind: 'hit', zone: h.zone, amount: h.amount }, false, 1100)
     for (const l of detectLifeLoss(prev, state)) pushFx({ kind: 'life', zone: l.zone, amount: l.amount }, false, 1300) // ライフが減った：赤い光・割れたハート・音
+    for (const a of detectSupportAttaches(prev, state)) pushFx({ kind: 'supportOn', zone: a.zone, card: a.card }, false, 1600) // サポートをホロメンにつけた：そのカードの上で、回転して発動
     for (const h of detectHeals(prev, state)) pushFx({ kind: 'heal', zone: h.zone, amount: h.amount }, false, 1200) // 回復：緑の光
     for (const w of detectPowerUps(prev, state)) pushFx({ kind: 'power', zone: w.zone, amount: w.amount }, false, 1300) // パワーアップ：金色の光
     for (const d of detectDraws(prev, state)) {
@@ -2386,15 +2377,25 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
           )}
           {/* リセット・エール・パフォーマンスステップの案内：盤面の上部（相手のフィールドの上）に出す。ボタン以外は、クリックを通す */}
           <div className="relative">
-          {stepPrompt && (
+          {(stepPrompt || stepBadgeText) && (
             <div className="pointer-events-none absolute inset-x-2 top-1.5 z-[65] flex justify-center">
-              <div role="status" title={stepPrompt.hint} className="flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border border-[#ffd76a]/80 bg-[#061217]/90 px-3 py-1 text-xs font-bold text-[#fff3b0] shadow-lg">
-                <span>{stepPrompt.text}</span>
-                {stepPrompt.actions?.map((a) => (
-                  <button key={a.label} type="button" className="btn-secondary pointer-events-auto shrink-0 whitespace-nowrap !px-2 !py-0.5 text-xs" onClick={a.run}>
-                    {a.label}
-                  </button>
-                ))}
+              <div role="status" title={stepPrompt?.hint} className="flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border border-[#ffd76a]/80 bg-[#061217]/90 px-3 py-1 text-xs font-bold text-[#fff3b0] shadow-lg">
+                {stepPrompt ? (
+                  <>
+                    <span>{stepPrompt.text}</span>
+                    {stepPrompt.actions?.map((a) => (
+                      <button key={a.label} type="button" className="btn-secondary pointer-events-auto shrink-0 whitespace-nowrap !px-2 !py-0.5 text-xs" onClick={a.run}>
+                        {a.label}
+                      </button>
+                    ))}
+                  </>
+                ) : (
+                  // いまのステップ（準備・リセット・エール）：ボタンなし。同じデザインで、ステップの名前だけを出す
+                  <>
+                    <span className="hud-mono rounded-full bg-[#ffd76a]/20 px-2 text-[10px] tracking-widest text-[#ffd76a]">STEP</span>
+                    <span>{stepBadgeText}</span>
+                  </>
+                )}
               </div>
             </div>
           )}
