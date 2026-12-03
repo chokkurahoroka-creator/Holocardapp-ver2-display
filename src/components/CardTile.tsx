@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { Card } from '../types/card'
 import { getRarityConfig, renderRarityFrame } from '../utils/rarityFrame'
 import { isNewCard, NEW_CARD_DAYS } from '../utils/recentCards'
@@ -15,7 +16,8 @@ type Props = {
   compact?: boolean // 小さい表示サイズ・スマホの多列表示のとき、下部のテキスト情報（カード種類・お気に入りの★）を非表示にして余白も詰める
 }
 
-export function CardTile({ card, onClick, isFav, onToggleFav, selectionMode, selected, onToggleSelect, compact = false }: Props) {
+// 同じカード・同じ状態のときは、描き直さない（スクロールで、カードが増えても、すでに出ているカードを、作り直さないため）
+export const CardTile = memo(function CardTile({ card, onClick, isFav, onToggleFav, selectionMode, selected, onToggleSelect, compact = false }: Props) {
   const badgeColor = getRarityConfig(card.rarity).badgeColor
   const isNew = isNewCard(card) // 登録から5日以内のカードは、赤枠と「NEW!」で目立たせる
 
@@ -141,4 +143,4 @@ export function CardTile({ card, onClick, isFav, onToggleFav, selectionMode, sel
       )}
     </div>
   )
-}
+})

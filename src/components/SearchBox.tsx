@@ -4,10 +4,11 @@ type Props = {
   value: string
   onChange: (value: string) => void
   placeholder?: string
+  onSubmit?: () => void // Enterキーを押したときに呼ぶ（日本語の変換を確定するEnterでは、呼ばない）
 }
 
 // 検索バー（メニューの右横に置く）。入力があるときは、消す「×」を右端に出す
-export function SearchBox({ value, onChange, placeholder = 'カード名・タグ・キーワード（スペースで複数）' }: Props) {
+export function SearchBox({ value, onChange, placeholder = 'カード名・タグ・キーワード（スペースで複数）', onSubmit }: Props) {
   const isMobile = useIsMobile()
   return (
     <div style={{ position: 'relative', flex: '1 1 auto', minWidth: 0 }}>
@@ -19,6 +20,18 @@ export function SearchBox({ value, onChange, placeholder = 'カード名・タ�
         aria-label="カード検索"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={
+          onSubmit
+            ? (e) => {
+                // 変換の確定（IME）のEnterでは、検索しない
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                  e.preventDefault()
+                  onSubmit()
+                }
+              }
+            : undefined
+        }
+        enterKeyHint={onSubmit ? 'search' : undefined}
         style={{ width: '100%', minHeight: 40, paddingRight: 36 }}
       />
       {value && (

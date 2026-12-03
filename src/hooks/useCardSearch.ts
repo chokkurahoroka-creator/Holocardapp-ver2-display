@@ -43,10 +43,27 @@ function matchesWords(c: Card, words: string[]): boolean {
   return words.every((w) => text.includes(w))
 }
 
+// キーワードで絞り込む（検索語が空なら、そのまま返す）。画面の外でも使えるように、フックとは別の関数にしてある
+export function searchCards(cards: Card[], query: string): Card[] {
+  const words = splitSearchWords(query)
+  if (words.length === 0) return cards
+  return cards.filter((c) => matchesWords(c, words))
+}
+
 export function useCardSearch(cards: Card[], query: string) {
-  return useMemo(() => {
-    const words = splitSearchWords(query)
-    if (words.length === 0) return cards
-    return cards.filter((c) => matchesWords(c, words))
-  }, [cards, query])
+  return useMemo(() => searchCards(cards, query), [cards, query])
+}
+
+// 検索用の文字列（上の haystackOf）を、あらかじめ、少しずつ作っておく。最初の検索のとき、全カード分を一度に作って、待たされることがないように、
+// ブラウザが空いている間に、8ミリ秒ずつ、区切って進める。戻り値の関数を呼ぶと、中止する
+export function warmSearchIndex(cards: Card[]): () => void {
+  let i = 0
+  let timer = 0
+  const step = () => {
+    const t0 = performance.now()
+    while (i < cards.length && performance.now() - t0 < 8) haystackOf(cards[i++]!)
+    if (i < cards.length) timer = window.setTimeout(step, 16)
+  }
+  timer = window.setTimeout(step, 200)
+  return () => window.clearTimeout(timer)
 }

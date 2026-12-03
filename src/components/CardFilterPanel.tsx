@@ -33,7 +33,8 @@ type Props = {
   filters: CardFilters
   onChange: (filters: CardFilters) => void
   sets?: { set_code: string; set_name: string; display_name?: string | null }[] // 指定した場合のみ「パック」の絞り込みも表示する
-  onClose?: () => void
+  onClose?: () => void // 閉じる（×・背景・Esc）。変更を反映せずに閉じるときに使う
+  onApply?: () => void // 「◯件を表示」を押したとき。指定すると、このボタンを押すまで、一覧には反映されない（指定しないと、選ぶたびに反映され、ボタンは閉じるだけ）
   resultCount?: number // 今の条件で表示されるカード枚数（「◯件を表示」ボタンと見出しに出す）
   asSheet?: boolean // true のとき、画面下から出てくるシート（スマホ向け）。false のときは、画面の中央に開くモーダル（PC向け）。どちらも、画面の上に重ねて表示する
 }
@@ -455,7 +456,7 @@ function TagPicker({
 // ---------------------------------------------------------------------------
 // 本体
 // ---------------------------------------------------------------------------
-export function CardFilterPanel({ cards, filters, onChange, sets, onClose, resultCount, asSheet = false }: Props) {
+export function CardFilterPanel({ cards, filters, onChange, sets, onClose, onApply, resultCount, asSheet = false }: Props) {
   const skillTypes = distinctSkillTypes(cards)
   const batonTouchValues = distinctBatonTouch(cards).map(String)
   const attributes = distinctAttributes(cards)
@@ -678,7 +679,7 @@ export function CardFilterPanel({ cards, filters, onChange, sets, onClose, resul
               {asSheet ? countText : `${countText}が該当`}
             </span>
           )}
-          {!asSheet && <span style={{ fontSize: 11, color: 'var(--hud-ink-dim)' }}>選ばなかった項目は、すべて表示します</span>}
+          {!asSheet && <span style={{ fontSize: 11, color: 'var(--hud-ink-dim)' }}>選ばなかった項目は、すべて表示します{onApply ? '（「表示」を押すと、一覧に反映します）' : ''}</span>}
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
             {!asSheet && (
               <button type="button" className="btn-secondary" onClick={reset} disabled={!hasFilter} style={{ opacity: hasFilter ? 1 : 0.4 }}>
@@ -704,7 +705,7 @@ export function CardFilterPanel({ cards, filters, onChange, sets, onClose, resul
         )}
 
         <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: asSheet ? '0 16px 12px' : '0 20px 16px' }}>
-          {asSheet && <div style={{ fontSize: 11, color: 'var(--hud-ink-dim)', padding: '2px 0 6px' }}>選ばなかった項目は、すべて表示します</div>}
+          {asSheet && <div style={{ fontSize: 11, color: 'var(--hud-ink-dim)', padding: '2px 0 6px' }}>選ばなかった項目は、すべて表示します{onApply ? '（「表示」を押すと、一覧に反映します）' : ''}</div>}
           {sections}
         </div>
 
@@ -723,7 +724,7 @@ export function CardFilterPanel({ cards, filters, onChange, sets, onClose, resul
               リセット
             </button>
           )}
-          <button type="button" className="btn-primary" onClick={onClose} style={{ flex: 1, minHeight: 44, fontWeight: 700 }}>
+          <button type="button" className="btn-primary" onClick={onApply ?? onClose} style={{ flex: 1, minHeight: 44, fontWeight: 700 }}>
             {resultCount === undefined ? '閉じる' : `${resultCount}件を表示`}
           </button>
         </div>
