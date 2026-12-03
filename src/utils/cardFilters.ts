@@ -11,7 +11,7 @@ import { RARITY_ORDER, rarityOrderIndex } from './sortCards'
 export type FilterLogic = 'and' | 'or'
 
 // 項目内のAND/ORを選べる項目
-export type GroupKey = 'skillTypes' | 'tags' | 'batonTouches' | 'attributes' | 'specialAttackColors' | 'cardTypes' | 'stages' | 'rarities' | 'setCodes'
+export type GroupKey = 'skillTypes' | 'tags' | 'batonTouches' | 'attributes' | 'specialAttackColors' | 'cardTypes' | 'stages' | 'rarities' | 'limited' | 'setCodes'
 export type GroupLogic = Partial<Record<GroupKey, FilterLogic>>
 
 export type CardFilters = {
@@ -30,6 +30,7 @@ export type CardFilters = {
   cardTypes: string[]
   stages: string[]
   rarities: string[] // レアリティ（SR・UR など）。レアリティが空のカードは「その他」として扱う
+  limited: string[] // LIMITEDかどうか（「LIMITED」「LIMITEDではない」。両方選ぶと、すべて表示）
   setCodes: string[] // 「全カード検索」ページでのみ使用（カード一覧側は常に空）
 }
 
@@ -47,6 +48,7 @@ export const EMPTY_FILTERS: CardFilters = {
   cardTypes: [],
   stages: [],
   rarities: [],
+  limited: [],
   setCodes: [],
 }
 
@@ -242,6 +244,15 @@ export function distinctRarities(cards: Card[]): string[] {
   })
 }
 
+// ---- LIMITED ----
+// カードが、LIMITED（「・LIMITED」の付くカード）かどうか。選択肢は「LIMITED」と「LIMITEDではない」の2つ
+export const LIMITED_ON = 'LIMITED'
+export const LIMITED_OFF = 'LIMITEDではない'
+export const LIMITED_OPTIONS = [LIMITED_ON, LIMITED_OFF]
+export function cardLimitedKey(c: Card): string {
+  return c.is_limited ? LIMITED_ON : LIMITED_OFF
+}
+
 // ---- 進化レベル ----
 const STAGE_ORDER = ['debut', '1st', '2nd', 'spot']
 
@@ -272,9 +283,9 @@ function hpInRange(c: Card, filters: CardFilters): boolean {
 }
 
 // 項目（カード色・タグなど）ごとの、現在の項目内の組み合わせ方。選んでいない項目は、項目どうしの組み合わせ方（logic）と同じ
-// ただし、レアリティとカード種類は、1枚のカードに1つしかないので、複数選んだときは、既定で「どれか」（OR）にする（ANDだと、必ず0件になるため）。切り替えは、できる
+// ただし、レアリティ・カード種類・LIMITEDは、1枚のカードに1つしかないので、複数選んだときは、既定で「どれか」（OR）にする（ANDだと、必ず0件になるため）。切り替えは、できる
 export function effectiveGroupLogic(filters: CardFilters, key: GroupKey): FilterLogic {
-  return filters.groupLogic[key] ?? (key === 'rarities' || key === 'cardTypes' ? 'or' : filters.logic)
+  return filters.groupLogic[key] ?? (key === 'rarities' || key === 'cardTypes' || key === 'limited' ? 'or' : filters.logic)
 }
 
 // 選択された条件を、項目ごとにまとめて、値ごとの判定を並べる（項目内のAND/ORは、この配列単位で適用する）
@@ -293,6 +304,7 @@ function checkGroups(c: Card, filters: CardFilters): CheckGroup[] {
   add('cardTypes', effectiveCardTypes(filters.cardTypes), (v) => (v === SUPPORT_GROUP ? isSupportType(c.card_type) : c.card_type === v))
   add('stages', filters.stages, (v) => c.stage === v)
   add('rarities', filters.rarities, (v) => cardRarityKey(c) === v)
+  add('limited', filters.limited, (v) => cardLimitedKey(c) === v)
   add('setCodes', filters.setCodes, (v) => c.set_code === v)
   // HPの範囲は、1つの条件（項目内の組み合わせは、関係ない）
   if (filters.hpMin || filters.hpMax) groups.push({ logic: filters.logic, checks: [hpInRange(c, filters)] })
@@ -312,7 +324,7 @@ export function applyCardFilters(cards: Card[], filters: CardFilters): Card[] {
 
 // 条件のある項目の数（HPの範囲も1項目。区分は、AND/ORの対象外）。2つ以上あるときに、項目どうしのAND/ORが意味を持つ
 export function activeGroupCount(filters: CardFilters): number {
-  const lists: string[][] = [filters.skillTypes, filters.tags, filters.batonTouches, filters.attributes, filters.specialAttackColors, filters.cardTypes, filters.stages, filters.rarities, filters.setCodes]
+  const lists: string[][] = [filters.skillTypes, filters.tags, filters.batonTouches, filters.attributes, filters.specialAttackColors, filters.cardTypes, filters.stages, filters.rarities, filters.limited, filters.setCodes]
   return lists.filter((l) => l.length > 0).length + (filters.hpMin || filters.hpMax ? 1 : 0)
 }
 
@@ -329,6 +341,7 @@ export function hasActiveFilters(filters: CardFilters): boolean {
     filters.cardTypes.length > 0 ||
     filters.stages.length > 0 ||
     filters.rarities.length > 0 ||
+    filters.limited.length > 0 ||
     filters.setCodes.length > 0
   )
 }
@@ -345,6 +358,7 @@ export function activeFilterChips(filters: CardFilters): { category: keyof CardF
   effectiveCardTypes(filters.cardTypes).forEach((v) => chips.push({ category: 'cardTypes', value: v, label: `カード種類: ${v}` })) // 「サポート」と詳細が両方あるときは、詳細だけ
   filters.stages.forEach((v) => chips.push({ category: 'stages', value: v, label: `進化レベル: ${v}` }))
   filters.rarities.forEach((v) => chips.push({ category: 'rarities', value: v, label: `レアリティ: ${v}` }))
+  filters.limited.forEach((v) => chips.push({ category: 'limited', value: v, label: v })) // 「LIMITED」「LIMITEDではない」
   filters.setCodes.forEach((v) => chips.push({ category: 'setCodes', value: v, label: `弾: ${v}` }))
   if (filters.hpMin || filters.hpMax) {
     chips.push({ category: 'hpMin', value: '__hp__', label: `HP: ${filters.hpMin || '0'}〜${filters.hpMax || '∞'}` })

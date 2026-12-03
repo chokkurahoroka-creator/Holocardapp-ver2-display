@@ -110,15 +110,59 @@ async function attachTokkou(cards: Card[]): Promise<Card[]> {
   return cards
 }
 
+// LIMITEDのカード（is_limited）を、軽量データのカードに付ける。
+// 軽量ビュー（cards_list）が is_limited を持っていなくても使えるよう、cards テーブルから、LIMITEDのカードの id だけを取得する（ごく小さなデータ）。
+// 取得できないとき（通信エラーなど）は、何もしない（その場合は、ビューの値があればそれを使い、無ければ「LIMITEDではない」扱い）。結果は、ページを開いてから1回だけ取得して使い回す
+let limitedPromise: Promise<Set<number> | null> | null = null
+
+function loadLimitedIds(): Promise<Set<number> | null> {
+  if (!limitedPromise) {
+    limitedPromise = (async () => {
+      const ids = new Set<number>()
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await supabase
+          .from('cards')
+          .select('id')
+          .eq('is_limited', true)
+          .order('id', { ascending: true })
+          .range(from, from + PAGE_SIZE - 1)
+        if (error) throw error
+        const rows = (data ?? []) as { id: number }[]
+        rows.forEach((r) => ids.add(r.id))
+        if (rows.length < PAGE_SIZE) break
+      }
+      return ids
+    })().catch((err) => {
+      console.warn('LIMITEDのカードを取得できないため、LIMITEDの絞り込みは正しく動かない場合があります', err)
+      return null
+    })
+  }
+  return limitedPromise
+}
+
+async function attachLimited(cards: Card[]): Promise<Card[]> {
+  const ids = await loadLimitedIds()
+  if (!ids) return cards
+  cards.forEach((c) => {
+    if (c.lean) c.is_limited = ids.has(c.id)
+  })
+  return cards
+}
+
+// 軽量データのカードに、特攻色とLIMITEDを付ける
+async function attachExtras(cards: Card[]): Promise<Card[]> {
+  return attachLimited(await attachTokkou(cards))
+}
+
 // 弾ごとの取得（新カード一覧・カードプール用）
 export async function fetchAllCards(setCode?: string): Promise<Card[]> {
-  return attachTokkou(await fetchLeanOrFull(setCode ? (q) => q.eq('set_code', setCode) : undefined))
+  return attachExtras(await fetchLeanOrFull(setCode ? (q) => q.eq('set_code', setCode) : undefined))
 }
 
 // 複数のパックのカードをまとめて取得（パックセットの表示用）
 export async function fetchCardsBySets(setCodes: string[]): Promise<Card[]> {
   if (setCodes.length === 0) return []
-  return attachTokkou(await fetchLeanOrFull((q) => q.in('set_code', setCodes)))
+  return attachExtras(await fetchLeanOrFull((q) => q.in('set_code', setCodes)))
 }
 
 // 最新の更新日時と総枚数（1行だけの軽いリクエスト）
@@ -150,11 +194,11 @@ export async function loadAllCards(opts?: { onCached?: (cards: Card[]) => void }
   } catch (err) {
     // 更新日時を確認できない（SQL未実行・通信エラー等）。保存データがあればそれを使い、無ければ保存なしで取得する
     console.warn('更新確認に失敗したため、保存せずに取得します', err)
-    return cached ? attachTokkou(cached.cards) : attachTokkou(await fetchLeanOrFull())
+    return cached ? attachExtras(cached.cards) : attachExtras(await fetchLeanOrFull())
   }
 
   // 前回から変わっていない → ダウンロード不要
-  if (cached && cached.latest === head.latest && cached.cards.length === head.count) return attachTokkou(cached.cards)
+  if (cached && cached.latest === head.latest && cached.cards.length === head.count) return attachExtras(cached.cards)
 
   let cards: Card[] | null = null
   if (cached) {
@@ -172,7 +216,7 @@ export async function loadAllCards(opts?: { onCached?: (cards: Card[]) => void }
   if (!cards) cards = (await fetchPaged(LIST_VIEW)).map(toLeanCard)
 
   cards.sort((a, b) => a.id - b.id)
-  await attachTokkou(cards)
+  await attachExtras(cards)
   void cacheSet(CACHE_KEY, { schema: CACHE_SCHEMA, latest: head.latest, cards } satisfies CachedCards)
   return cards
 }

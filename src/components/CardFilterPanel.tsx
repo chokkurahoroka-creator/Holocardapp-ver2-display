@@ -14,6 +14,7 @@ import {
   distinctSkillTypes,
   distinctSpecialAttackColors,
   distinctRarities,
+  LIMITED_OPTIONS,
   distinctStages,
   activeGroupCount,
   effectiveGroupLogic,
@@ -496,6 +497,11 @@ export function CardFilterPanel({ cards, filters, onChange, sets, onClose, resul
     <div className={asSheet ? 'fp-stack' : 'fp-grid'}>
       <Section label="区分" count={filters.types.length} collapsible={asSheet} defaultOpen>
         <PillGroup options={CARD_KIND_OPTIONS} selected={filters.types} onToggle={(v) => onChange({ ...filters, types: toggle(filters.types, v) })} />
+      </Section>
+
+      {/* LIMITEDかどうか：「LIMITED」「LIMITEDではない」。LIMITEDのカードだけ（または、除いて）見られる */}
+      <Section label="LIMITED" count={filters.limited.length} collapsible={asSheet} logic={groupLogicProps('limited')} defaultOpen>
+        <PillGroup options={LIMITED_OPTIONS} selected={filters.limited} onToggle={(v) => onChange({ ...filters, limited: toggle(filters.limited, v) })} />
       </Section>
 
       {rarities.length > 0 && (
