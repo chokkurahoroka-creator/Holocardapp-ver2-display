@@ -140,7 +140,7 @@ export function SiteNav() {
       >
         <div className="siteNavBrand">
           <div className="hud-font siteNavBrandTitle" style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>
-            ホロカ
+            ホロカ カードリスト
           </div>
           <div className="hud-mono siteNavBrandSub" style={{ fontSize: 10, color: 'var(--hud-cyan)' }}>
             SYSTEM://CARDS
