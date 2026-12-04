@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ja">
   <head>
     <meta charset="UTF-8" />
     <!-- ファビコン・アプリアイコン（画像ファイルは public/ 直下に置く） -->
@@ -21,7 +21,35 @@
         }
       }
     </style>
-    <title>horoka-display</title>
+    <!-- 検索結果（Google など）に出る、サイトの題名と説明文。検索結果は、すぐには変わらず、検索エンジンが、このページを読み直してから、変わる -->
+    <title>ホロカ新着・全カードリスト</title>
+    <meta name="description" content="ホロライブカードゲームの新着カードや過去のカードをわかりやすくまとめ、検索するサイトです。ぜひホロ活にご活用ください" />
+    <!-- SNS で共有したときの表示 -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ホロカ" />
+    <meta property="og:title" content="ホロカ新着・全カードリスト" />
+    <meta property="og:description" content="ホロライブカードゲームの新着カードや過去のカードをわかりやすくまとめ、検索するサイトです。ぜひホロ活にご活用ください" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="ホロカ新着・全カードリスト" />
+    <meta name="twitter:description" content="ホロライブカードゲームの新着カードや過去のカードをわかりやすくまとめ、検索するサイトです。ぜひホロ活にご活用ください" />
+    <!-- 検索結果の、サイト名（URLの上に出る名前）を、「ホロカ」にするための情報。
+         URLは、開いているサイトのURLを、そのまま使う（ドメインを変えても、書き換えなくてよい） -->
+    <script>
+      ;(function () {
+        var s = document.createElement('script')
+        s.type = 'application/ld+json'
+        s.text = JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name: 'ホロカ',
+          alternateName: ['ホロカ新着・全カードリスト', 'ホロカ'],
+          url: location.origin + '/',
+          inLanguage: 'ja',
+        })
+        document.head.appendChild(s)
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
