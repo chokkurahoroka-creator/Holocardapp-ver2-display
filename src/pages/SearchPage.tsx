@@ -1,10 +1,12 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useSets } from '../hooks/useSets'
 import { usePackSets } from '../hooks/usePackSets'
 import { groupInfoBySetCode, comparePackMeta, type PackGroupInfo, type PackOrder } from '../utils/packGroups'
 import { useAllCards } from '../hooks/useAllCards'
 import { searchCards, warmSearchIndex } from '../hooks/useCardSearch'
 import { useInfiniteCount } from '../hooks/useInfiniteCount'
+import { latestRegisteredCards, RECENT_CARD_LIMIT } from '../utils/recentCards'
 import { sortCards, type SortKey, type SortDir } from '../utils/sortCards'
 import { applyCardFilters, hasActiveFilters, EMPTY_FILTERS, type CardFilters } from '../utils/cardFilters'
 import { CardGrid } from '../components/CardGrid'
@@ -81,6 +83,16 @@ export function SearchPage() {
   const [navIndex, setNavIndex] = useState(-1)
   const isMobile = useIsMobile()
 
+  // 検索したあとに、ナビの「全カード検索」を押し直したときは、最初の表示（追加した順の最新100枚）に戻す
+  const location = useLocation()
+  useEffect(() => {
+    setApplied(null)
+    setQueryDraft('')
+    setFilterDraft(EMPTY_FILTERS)
+    setFilterPanelOpen(false)
+    setNavIndex(-1)
+  }, [location.key])
+
   // パックごとの区切りをなくして、検索結果全体をひとつのリストとして並び替えて表示するモード（端末ごとに覚える）
   const [mergePacks, setMergePacks] = useState(() => localStorage.getItem(MERGE_PACKS_STORAGE_KEY) === '1')
   useEffect(() => {
@@ -123,8 +135,12 @@ export function SearchPage() {
   // 条件を反映したときだけ、絞り込み・検索・並び替え・パックごとのまとめを行う（入力中・フィルター選択中は、何もしない）
   const sorted = useMemo(() => (applied ? sortCards(searchCards(applyCardFilters(cards, applied.filters), applied.query), sortKey, sortDir) : []), [cards, applied, sortKey, sortDir])
   const grouped = useMemo(() => groupCardsByPackGroup(sorted, packGroupInfo, packOrder), [sorted, packGroupInfo, packOrder])
+  // まだ検索も絞り込みもしていないとき（このページを開いた直後）は、追加（登録）した新しい順に、最新100枚を表示する
+  const latestCards = useMemo(() => latestRegisteredCards(cards, RECENT_CARD_LIMIT), [cards])
+  // 今、一覧に出ているカード（初期表示は最新100枚。検索・絞り込みをしたら、その結果）
+  const listCards = applied ? sorted : latestCards
   // 詳細モーダルの前へ/次へで辿る順序。一覧に表示されている並び（弾ごとのまとまり・並べ替え後の順）そのままにする（まだ表示していない分も含む）
-  const navCards = useMemo(() => (mergePacks ? sorted : grouped.flatMap((g) => g.cards)), [mergePacks, sorted, grouped])
+  const navCards = useMemo(() => (!applied ? latestCards : mergePacks ? sorted : grouped.flatMap((g) => g.cards)), [applied, latestCards, mergePacks, sorted, grouped])
 
   // フィルター画面の、「◯件を表示」に出す件数（選んでいる途中の条件で、数える。選ぶ操作を、重くしないよう、少し遅らせて数える）
   const deferredDraft = useDeferredValue(filterDraft)
@@ -180,7 +196,7 @@ export function SearchPage() {
     setZipStatus('')
   }
   // 今、一覧に出ているカードを、すべて選ぶ（検索結果をまとめて、ダウンロードするときに使う）
-  const handleSelectShown = () => setSelectedIds((prev) => new Set([...prev, ...sorted.map((c) => c.id)]))
+  const handleSelectShown = () => setSelectedIds((prev) => new Set([...prev, ...listCards.map((c) => c.id)]))
   const handleBulkDownload = async () => {
     const selectedCards = cards.filter((c) => selectedIds.has(c.id))
     if (!selectedCards.length || downloading) return
@@ -273,20 +289,25 @@ export function SearchPage() {
         {filterPanelOpen && <CardFilterPanel asSheet={isMobile} cards={cards} filters={filterDraft} onChange={setFilterDraft} sets={sets} resultCount={draftCount} onApply={handleApplyFilters} onClose={() => setFilterPanelOpen(false)} />}
 
       <div className="hud-mono" style={{ fontSize: 12, color: 'var(--hud-ink-dim)', marginBottom: 12 }}>
-        {loading ? 'LOADING...' : !applied ? 'READY' : `${visibleCount} / ${sorted.length} ITEMS / ${grouped.length} SETS`}
+        {loading && cards.length === 0 ? 'LOADING...' : !applied ? `${latestCards.length} ITEMS` : `${visibleCount} / ${sorted.length} ITEMS / ${grouped.length} SETS`}
+        {!applied && !loading && <span style={{ marginLeft: 10 }}>追加した順に、最新{RECENT_CARD_LIMIT}枚（キーワードを入力して「検索」を押すか、「フィルター」で絞り込むと、全カードから探せます）</span>}
       </div>
 
-      {/* まだ、検索も、絞り込みも、していないとき：カードは出さず、使い方を案内する */}
-      {!loading && !applied && (
-        <div style={{ padding: '36px 12px', textAlign: 'center', color: 'var(--hud-ink-dim)', fontSize: 14, lineHeight: 1.9 }}>
-          キーワードを入力して「検索」を押すか、「フィルター」で絞り込んで「表示」を押してください。
-          <br />
-          何も入力せずに「検索」を押すと、すべてのカードを表示します。
-        </div>
-      )}
       {applied && sorted.length === 0 && <div style={{ padding: '36px 12px', textAlign: 'center', color: 'var(--hud-ink-dim)', fontSize: 14 }}>該当するカードがありません</div>}
 
-      {mergePacks ? (
+      {!applied ? (
+        // 初期表示：追加した順の最新100枚を、パックの区切りなしで、そのままの順に並べる
+        <CardGrid
+          cards={latestCards}
+          onCardClick={handleCardClick}
+          isFav={NOT_FAV}
+          onToggleFav={NOOP}
+          selectionMode={selectionMode}
+          selectedIds={selectedIds}
+          onToggleSelect={handleToggleSelect}
+          tileScale={cardScale}
+        />
+      ) : mergePacks ? (
         <CardGrid
           cards={shownCards}
           onCardClick={handleCardClick}
@@ -375,8 +396,8 @@ export function SearchPage() {
           <button className="btn-primary" onClick={handleBulkDownload} disabled={!selectedIds.size || downloading}>
             {downloading ? '取得中…' : '選択した画像をダウンロード（ZIP）'}
           </button>
-          <button className="btn-secondary" onClick={handleSelectShown} disabled={downloading || !sorted.length}>
-            検索結果の{sorted.length}枚を選択
+          <button className="btn-secondary" onClick={handleSelectShown} disabled={downloading || !listCards.length}>
+            {applied ? '検索結果' : '表示中'}の{listCards.length}枚を選択
           </button>
           <button className="btn-secondary" onClick={() => setSelectedIds(new Set())} disabled={downloading || !selectedIds.size}>
             選択を解除

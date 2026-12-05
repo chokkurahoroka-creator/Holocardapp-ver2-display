@@ -101,6 +101,21 @@ export function buildRecentCards(allCards: Card[], publicSetCodes: string[]): Ca
   return result.slice(0, RECENT_CARD_LIMIT)
 }
 
+// 全カード検索の初期表示：全弾のカードから、追加（登録）された新しい順に、最新の count 枚を返す。
+// 公開・非公開や重複のまとめは行わない（登録日時が同じなら、あとから追加された方＝idの大きい方を先にする。登録日不明のカードは最後）
+export function latestRegisteredCards(allCards: Card[], count: number = RECENT_CARD_LIMIT): Card[] {
+  return allCards
+    .map((card) => ({ card, t: parseRegisteredAt(card.timestamp) }))
+    .sort((a, b) => {
+      if (a.t === null && b.t === null) return b.card.id - a.card.id
+      if (a.t === null) return 1
+      if (b.t === null) return -1
+      return b.t - a.t || b.card.id - a.card.id
+    })
+    .slice(0, count)
+    .map((x) => x.card)
+}
+
 // 並んでいるカードを、登録日ごとに分ける（新しい日が先、登録日不明は最後）。日の中の順番は、渡された並びのまま
 export function groupByRegisteredDay(cards: Card[]): { key: string; label: string; cards: Card[] }[] {
   const map = new Map<string, Card[]>()
