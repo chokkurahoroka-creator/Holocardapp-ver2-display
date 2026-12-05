@@ -1,10 +1,12 @@
 // このファイルは、管理画面（horoka-admin）から、同期したコピーです。直接は、直さないでください（node scripts/sync-versus.mjs で、上書きされます）。直すときは、管理画面側のファイルを直して、同期してください。
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 
 // ===== 対戦ルームの効果音 =====
 // 音声ファイルは使わず、ブラウザの Web Audio API で、その場で作る（読み込みなし・軽量）。
 // 自分の操作も、相手の操作（盤面の変化・相手から届いた出来事）も、同じ場所から鳴らす。
 // 画面を一度クリック（タップ）するまでは、ブラウザの決まりで、音が出ない。ミュート・音量は、保存される
+// 音の準備（タップを待つ仕組み・無音の再生・AudioContext）は、音を使う画面（プレイフィールド・対戦ルーム・観戦）を開いている間だけ行う。
+// アプリを開いただけでは、何もしない（スマホに、メディアの再生マークが出ないようにするため）。使う画面で useSoundActive() を呼ぶ
 
 export type SoundName =
   | 'move' // カードの移動（手札に引く・ステージに出す・アーカイブに送る など）
@@ -83,7 +85,7 @@ let master: GainNode | null = null
 let noiseBuf: AudioBuffer | null = null
 
 function audio(): AudioContext | null {
-  if (typeof window === 'undefined') return null
+  if (typeof window === 'undefined' || activeCount === 0) return null // 音を使う画面を開いていないときは、作らない
   if (!ctx) {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!Ctor) return null
@@ -157,12 +159,67 @@ function disarm() {
   armed = false
   for (const g of GESTURES) window.removeEventListener(g, unlock, { capture: true })
 }
-if (typeof window !== 'undefined') {
-  arm()
-  // アプリを切り替えて戻ってきたときなど、音が止まってしまったら、また、次のタップで、許可を取り直す
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && ctx && ctx.state !== 'running') arm()
-  })
+// ---- 音を使う画面を開いている間だけ、音の準備をする ----
+// 開いた画面の数を数える（プレイフィールドと対戦ルームなど、重なっても、全部閉じるまでは、準備を続ける）
+let activeCount = 0
+
+// アプリを切り替えて戻ってきたときなど、音が止まってしまったら、また、次のタップで、許可を取り直す
+function onVisible() {
+  if (document.visibilityState === 'visible' && ctx && ctx.state !== 'running') arm()
+}
+
+// 音の準備を、すべて片づける（無音の再生を止める・iPhoneの再生モードを戻す・AudioContextを閉じる）。
+// 再生マークが、画面を離れたあとも、残らないようにする
+function releaseAudio() {
+  if (typeof window === 'undefined') return
+  document.removeEventListener('visibilitychange', onVisible)
+  disarm()
+  if (silentTag) {
+    try {
+      silentTag.pause()
+      silentTag.removeAttribute('src')
+      silentTag.load()
+    } catch {
+      /* 止められなくても、そのまま */
+    }
+    silentTag = null
+  }
+  try {
+    const nav = navigator as Navigator & { audioSession?: { type: string } }
+    if (nav.audioSession) nav.audioSession.type = 'auto'
+  } catch {
+    /* 対応していない端末は、そのまま */
+  }
+  const c = ctx
+  ctx = null
+  master = null
+  noiseBuf = null
+  if (c) {
+    c.onstatechange = null
+    void c.close().catch(() => undefined)
+  }
+}
+
+// 音を使う画面を開いたときに呼ぶ。返ってきた関数を呼ぶ（画面を閉じる）と、準備を、片づける
+export function activateSound(): () => void {
+  if (typeof window === 'undefined') return () => undefined
+  activeCount++
+  if (activeCount === 1) {
+    arm()
+    document.addEventListener('visibilitychange', onVisible)
+  }
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    activeCount = Math.max(0, activeCount - 1)
+    if (activeCount === 0) releaseAudio()
+  }
+}
+
+// 画面の部品から使う：この部品が表示されている間だけ、音を使えるようにする
+export function useSoundActive(): void {
+  useEffect(() => activateSound(), [])
 }
 
 // ---- 音の部品 ----
@@ -385,6 +442,7 @@ const MIN_GAP_MS: Partial<Record<SoundName, number>> = { draw: 60, heal: 200, po
 const lastAt: Partial<Record<SoundName, number>> = {}
 
 export function playSound(name: SoundName): void {
+  if (activeCount === 0) return // 音を使う画面を開いていないときは、鳴らさない
   if (!settings.enabled || settings.volume <= 0) return
   const now = performance.now()
   if (now - (lastAt[name] ?? -1e9) < (MIN_GAP_MS[name] ?? 40)) return

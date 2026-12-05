@@ -114,7 +114,7 @@ import { SupportCastOverlay, type SupportCast } from './SupportCastOverlay'
 import { parseAttribute } from '../utils/attribute'
 import type { ArtRow } from '../types/artsSkills'
 import { winnerByLife } from '../utils/victory'
-import { playSound, soundsForLog } from '../utils/sound'
+import { playSound, soundsForLog, useSoundActive } from '../utils/sound'
 import { PLAY_LOG_LIMIT, cardLabel, diffPlayLog, diffSkillLog, diffTurnLog, logThumb, type PlayLogDraft, type PlayLogEntry } from '../utils/playLog'
 
 const STORAGE_KEY = 'horoka-admin:playfield:v1'
@@ -239,6 +239,7 @@ function TrayIcon() {
 
 // versus を渡すと、友達との対戦ルーム（リアルタイム同期）として動く。渡さないときは、これまでどおり、ひとりで使う盤面
 export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
+  useSoundActive() // プレイフィールドを開いている間だけ、音の準備をする（開いていないときは、スマホに再生マークが出ない）
   const { sets } = useSetsAdmin()
   const saved = usePlayableDecks()
   const isTouch = useMediaQuery('(pointer: coarse)') // 指で操作する端末

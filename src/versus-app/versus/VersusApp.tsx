@@ -4,12 +4,14 @@ import { PlayfieldPanel } from '../components/PlayfieldPanel'
 import { useVersusRoom, VERSUS_NAME_KEY } from '../hooks/useVersusRoom'
 import { useRoleInfo } from '../hooks/useRoleInfo'
 import { VersusLogin } from './VersusLogin'
+import { useSoundActive } from '../utils/sound'
 import { DeckCasePanel } from '../components/DeckCasePanel'
 import { buildRoomLink } from './roomLink'
 import type { VersusSync } from './wire'
 
 // 友達との対戦ページ：ルームを作る／コードで入る → 同じ盤面を、リアルタイムで共有して遊ぶ
 export default function VersusApp() {
+  useSoundActive() // 対戦ルームを開いている間だけ、音の準備をする（入室前の画面のタップで、許可を取っておく）
   const v = useVersusRoom()
   const { info: roleInfo, loading: roleLoading, signedIn, email } = useRoleInfo() // ルームを作れるのは、管理者・サブ管理者・メンバーだけ（参加・観戦は、誰でも）
   const { room, error, notice, busy } = v
