@@ -33,6 +33,7 @@ const FILES = [
   'components/PlayfieldBoard.tsx',
   'components/PlayfieldPanel.tsx',
   'components/SkillCutIn.tsx',
+  'components/SparkleBurst.tsx',
   'components/SupportCastOverlay.tsx',
   'components/TurnChangeBanner.tsx',
   'components/VictoryModal.tsx',

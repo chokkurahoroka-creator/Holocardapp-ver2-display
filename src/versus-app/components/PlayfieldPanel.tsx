@@ -102,7 +102,7 @@ import { CardPreview } from './CardPreview'
 import { CardEffects } from './CardEffects'
 import { DeckMenu, type DeckMenuAction } from './DeckMenu'
 import { CHIP_INFO, ChipButton, ChipDialog, CounterRow, DamageCounterStrip, DiceThrowOverlay, SoundControl, type ChipSubmit, type DiceThrow } from './DamageCounterStrip'
-import { SkillCutIn, type SkillCut } from './SkillCutIn'
+import { SkillCutIn, type CostCard, type SkillCut } from './SkillCutIn'
 import { PlayLogPanel } from './PlayLogPanel'
 import { VictoryModal } from './VictoryModal'
 import { TurnChangeBanner } from './TurnChangeBanner'
@@ -580,7 +580,27 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   const moveTargets = versus ? MOVE_TARGETS.filter((t) => t.id !== 'holder') : MOVE_TARGETS // 対戦中は、自分だけのホルダー（共有されない）は使わない
   // ms：演出を、盤面に出しておく時間。ブルームの演出は、相手の画面へは送らない（それぞれの画面で、盤面の変化から出す）
   const fxBusyUntil = useRef(0) // エールがつく演出が、終わる時刻
+  // ===== 推しスキルのコスト：ホロパワーからアーカイブへ送られたカードを、カットインに載せる =====
+  // 最初の1枚は、カットインができる前に飛ぶので、いったん取っておく（カットインが、できたときに、受け取る）。あとの分は、出ているカットインへ足す
+  const costPending = useRef<{ side: Side; card: CostCard; at: number }[]>([])
+  const cutsRef = useRef<SkillCut[]>([])
+  const noteCostCard = (side: Side, card: DeckCard) => {
+    const c: CostCard = { image: card.image_url ?? undefined, name: card.card_name }
+    const target = [...cutsRef.current].reverse().find((x) => x.side === side && x.cost > x.costCards.length)
+    if (target) {
+      cutsRef.current = cutsRef.current.map((x) => (x.id === target.id ? { ...x, costCards: [...x.costCards, c] } : x))
+      setCuts((q) => q.map((x) => (x.id === target.id && x.cost > x.costCards.length ? { ...x, costCards: [...x.costCards, c] } : x)))
+    } else {
+      const now = Date.now()
+      costPending.current = [...costPending.current.filter((p) => now - p.at < 2500), { side, card: c, at: now }]
+    }
+  }
   const pushFx = (fx: PlayFxInput, emit = true, ms = 1300) => {
+    if (fx.kind === 'fly') {
+      const from = parseZone(fx.from)
+      const to = parseZone(fx.to)
+      if (from && to && from.key === 'power' && to.key === 'archive' && from.side === to.side) noteCostCard(from.side, fx.card)
+    }
     if (emit && fx.kind !== 'bloom' && fx.kind !== 'hit' && fx.kind !== 'yell' && fx.kind !== 'swap' && fx.kind !== 'life' && fx.kind !== 'stage' && fx.kind !== 'debut' && fx.kind !== 'heal' && fx.kind !== 'power' && fx.kind !== 'draw' && fx.kind !== 'supportOn') versus?.onEmit({ kind: 'fx', fx })
     // エールがつく演出が、いつ終わるか（ステップの帯は、それが終わってから出す）
     if (fx.kind === 'yell' || fx.kind === 'fly') fxBusyUntil.current = Math.max(fxBusyUntil.current, Date.now() + ms)
@@ -1358,7 +1378,10 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   const cutSeq = useRef(0)
   const cutPrev = useRef(skillUsed)
   const cutMountedAt = useRef(Date.now())
-  const handleCutDone = useCallback((id: number) => setCuts((q) => q.filter((c) => c.id !== id)), [])
+  const handleCutDone = useCallback((id: number) => {
+    cutsRef.current = cutsRef.current.filter((c) => c.id !== id)
+    setCuts((q) => q.filter((c) => c.id !== id))
+  }, [])
   useEffect(() => {
     const prev = cutPrev.current
     cutPrev.current = skillUsed
@@ -1371,10 +1394,18 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
         const sk = oshiSkills[side].find((x) => x.which === which)
         const list = stateRef.current[zoneId(side, 'oshi')]
         const oshi = list[list.length - 1]
-        add.push({ id: ++cutSeq.current, side, who: versus ? (side === 'me' ? 'あなた' : '相手') : side === 'me' ? '自分' : '相手', which, title: sk?.title ?? '', image: oshi?.card.image_url ?? undefined, oshiName: oshi?.card.card_name })
+        // コスト：使うホロパワーの枚数と、すでにアーカイブへ飛んだカード（あとから飛ぶ分は、noteCostCard が足す）
+        const cost = skillCost(sk?.powerCost)
+        const now = Date.now()
+        const mine = costPending.current.filter((p) => p.side === side && now - p.at < 2500).slice(0, cost)
+        costPending.current = costPending.current.filter((p) => !mine.includes(p) && now - p.at < 2500)
+        add.push({ id: ++cutSeq.current, side, who: versus ? (side === 'me' ? 'あなた' : '相手') : side === 'me' ? '自分' : '相手', which, title: sk?.title ?? '', image: oshi?.card.image_url ?? undefined, oshiName: oshi?.card.card_name, cost, costCards: mine.map((p) => p.card), at: now })
       }
     }
-    if (add.length > 0) setCuts((q) => [...q, ...add])
+    if (add.length > 0) {
+      cutsRef.current = [...cutsRef.current, ...add]
+      setCuts((q) => [...q, ...add])
+    }
     // 推しステージスキルは、大きなカットインではなく、推しのカードの枠での発動演出（使用済みに変わったとき）
     for (const side of ['me', 'opp'] as const) {
       const key = `${side}:stage`
