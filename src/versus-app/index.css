@@ -188,3 +188,39 @@ html[data-stream-mode="on"] {
     animation: hud-shine-sweep-hover 1s ease-in-out infinite;
   }
 }
+
+/* カードの能力テキスト（固有スキル・アーツの効果）：小さく・細く・薄く見えないように、大きさ・太さ・行間・色を決める。
+   スマホは大きめ（16px）、PCは15px。操作バーなどの狭い場所（compact）と、アーツ選択メニュー（menu）は、少し小さく */
+.ability-text {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: 0.02em;
+  color: #f4fcfe;
+  -webkit-text-stroke: 0.25px currentColor; /* 細い字体でも、線が細く見えすぎないように、わずかに太らせる */
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-break: strict;
+}
+.ability-text > p + p {
+  margin-top: 0.5em;
+}
+.ability-text-compact {
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+.ability-text-menu {
+  font-size: 14px;
+  line-height: 1.65;
+}
+@media (min-width: 640px) {
+  .ability-text {
+    font-size: 15px;
+  }
+  .ability-text-compact {
+    font-size: 14px;
+  }
+  .ability-text-menu {
+    font-size: 14px;
+  }
+}

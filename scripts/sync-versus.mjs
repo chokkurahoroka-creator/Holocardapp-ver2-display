@@ -20,6 +20,7 @@ const outDir = resolve(root, 'src/versus-app')
 const check = process.argv.includes('--check')
 
 const FILES = [
+  'components/AbilityText.tsx',
   'components/ArtPickModal.tsx',
   'components/CardEffects.tsx',
   'components/CardPreview.tsx',

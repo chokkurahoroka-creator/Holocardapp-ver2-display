@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { useCardDetailForPreview } from '../hooks/useCardDetailForPreview'
 import { YELL_COLOR_HEX } from '../types/artsSkills'
 import type { DeckCard } from '../utils/deckImage'
+import { AbilityText } from './AbilityText'
 
 type Props = {
   card: DeckCard
@@ -36,8 +37,8 @@ function CostDots({ cost }: { cost: { color: string; count: number }[] }) {
     <span className="inline-flex items-center gap-1 align-middle">
       {cost.map((c, i) => (
         <span key={i} className="inline-flex items-center gap-0.5">
-          <span style={{ width: 12, height: 12, borderRadius: '50%', background: YELL_COLOR_HEX[c.color] ?? '#9aa5a8', border: '1px solid rgba(255,255,255,0.7)', display: 'inline-block' }} title={c.color} />
-          <span className="hud-mono text-[10px] text-[#9fc3ca]">×{c.count}</span>
+          <span style={{ width: 15, height: 15, borderRadius: '50%', background: YELL_COLOR_HEX[c.color] ?? '#9aa5a8', border: '1px solid rgba(255,255,255,0.8)', display: 'inline-block' }} title={c.color} />
+          <span className="hud-mono text-xs font-bold text-[#cfe7ec]">×{c.count}</span>
         </span>
       ))}
     </span>
@@ -73,9 +74,9 @@ export function CardPreview({ card, imageWidth = 210, zoomable = false }: Props)
 
       {zoom && zoomable && card.image_url && <CardZoom card={card} onClose={() => setZoom(false)} />}
 
-      <div className="min-w-[200px] flex-1 text-xs text-[#d7eef2]">
-        <div className="text-base text-white font-bold break-all leading-tight">{card.card_name}</div>
-        <div className="hud-mono text-[10px] text-[#9fc3ca] mt-1">
+      <div className="min-w-[200px] flex-1 text-[13px] text-[#eaf7f9] sm:text-sm">
+        <div className="break-all text-lg font-bold leading-tight text-white sm:text-xl">{card.card_name}</div>
+        <div className="hud-mono mt-1 text-[11px] text-[#b4d6dc] sm:text-xs">
           {card.set_code} {card.type}
           {card.card_type ? ` / ${card.card_type}` : ''}
           {(detail?.stage ?? card.stage) ? ` / ${detail?.stage ?? card.stage}` : ''}
@@ -83,28 +84,28 @@ export function CardPreview({ card, imageWidth = 210, zoomable = false }: Props)
         </div>
 
         {detail && (detail.hp !== null || detail.baton_touch_cost !== null) && (
-          <div className="mt-1.5 flex gap-3 text-[11px] text-white">
-            {detail.hp !== null && <span>HP <b>{detail.hp}</b></span>}
-            {detail.baton_touch_cost !== null && <span>バトンタッチ <b>{detail.baton_touch_cost}</b></span>}
+          <div className="mt-2 flex gap-4 text-sm font-semibold text-white">
+            {detail.hp !== null && <span>HP <b className="text-base text-[#ffd76a]">{detail.hp}</b></span>}
+            {detail.baton_touch_cost !== null && <span>バトンタッチ <b className="text-base text-[#ffd76a]">{detail.baton_touch_cost}</b></span>}
           </div>
         )}
-        {detail?.tags && <div className="mt-1 text-[10px] text-[#9fc3ca] break-all">{detail.tags}</div>}
+        {detail?.tags && <div className="mt-1.5 break-all text-xs text-[#b4d6dc]">{detail.tags}</div>}
 
-        {loading && <p className="mt-2 text-[#9fc3ca]">効果を読み込み中...</p>}
-        {error && <p className="mt-2 text-[#ff4d4d]">効果を取得できませんでした: {error}</p>}
+        {loading && <p className="mt-2 text-sm text-[#b4d6dc]">効果を読み込み中...</p>}
+        {error && <p className="mt-2 text-sm text-[#ff6b6b]">効果を取得できませんでした: {error}</p>}
 
         {skills.length > 0 && (
-          <div className="mt-3">
-            <div className="hud-mono text-[10px] text-[#4ce0e6] mb-1">SKILLS</div>
-            <ul className="flex flex-col gap-2">
+          <div className="mt-4">
+            <div className="hud-mono mb-1.5 text-xs font-bold tracking-[0.2em] text-[#4ce0e6]">SKILLS</div>
+            <ul className="flex flex-col gap-2.5">
               {skills.map((s, i) => (
-                <li key={i} className="rounded border border-[#143844] bg-[#071820] p-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {s.skillType && s.skillType !== 'ー' && <span className="rounded bg-[#4ce0e6]/20 px-1.5 py-0.5 text-[10px] text-[#4ce0e6]">{s.skillType}</span>}
-                    <span className="font-bold text-white">{s.title}</span>
-                    {s.powerCost && <span className="hud-mono text-[10px] text-[#ffd76a]">ホロパワー -{s.powerCost}</span>}
+                <li key={i} className="rounded-md border border-[#1d4d5c] bg-[#0a2029] p-3" style={{ borderLeft: '4px solid #4ce0e6' }}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {s.skillType && s.skillType !== 'ー' && <span className="rounded bg-[#4ce0e6]/25 px-2 py-0.5 text-xs font-bold text-[#7be8ee]">{s.skillType}</span>}
+                    <span className="text-base font-bold text-white">{s.title}</span>
+                    {s.powerCost && <span className="hud-mono text-xs font-bold text-[#ffd76a]">ホロパワー -{s.powerCost}</span>}
                   </div>
-                  {s.text && <p className="mt-1 whitespace-pre-wrap leading-relaxed">{s.text}</p>}
+                  {s.text && <AbilityText text={s.text} className="mt-2" />}
                 </li>
               ))}
             </ul>
@@ -112,30 +113,30 @@ export function CardPreview({ card, imageWidth = 210, zoomable = false }: Props)
         )}
 
         {arts.length > 0 && (
-          <div className="mt-3">
-            <div className="hud-mono text-[10px] text-[#ffd76a] mb-1">ARTS</div>
-            <ul className="flex flex-col gap-2">
+          <div className="mt-4">
+            <div className="hud-mono mb-1.5 text-xs font-bold tracking-[0.2em] text-[#ffd76a]">ARTS</div>
+            <ul className="flex flex-col gap-2.5">
               {arts.map((a, i) => (
-                <li key={i} className="rounded border border-[#143844] bg-[#071820] p-2">
+                <li key={i} className="rounded-md border border-[#1d4d5c] bg-[#0a2029] p-3" style={{ borderLeft: '4px solid #ffd76a' }}>
                   <div className="flex flex-wrap items-center gap-2">
                     <CostDots cost={a.yellCost ?? []} />
-                    <span className="font-bold text-white">{a.name}</span>
-                    {a.damage && <span className="hud-mono text-sm text-[#ffd76a] ml-auto">{a.damage}</span>}
+                    <span className="text-base font-bold text-white">{a.name}</span>
+                    {a.damage && <span className="hud-mono ml-auto text-xl font-extrabold text-[#ffd76a]">{a.damage}</span>}
                   </div>
                   {a.specialAttackColor && (
-                    <div className="mt-0.5 text-[10px] text-[#9fc3ca]">
-                      特攻: {a.specialAttackColor}
+                    <div className="mt-1 text-[13px] font-semibold text-[#cfe7ec]">
+                      特攻: <span style={{ color: YELL_COLOR_HEX[a.specialAttackColor] ?? '#cfe7ec', fontWeight: 800 }}>{a.specialAttackColor}</span>
                       {a.specialAttackDamage ? ` +${a.specialAttackDamage}` : ''}
                     </div>
                   )}
-                  {a.effectText && <p className="mt-1 whitespace-pre-wrap leading-relaxed">{a.effectText}</p>}
+                  {a.effectText && <AbilityText text={a.effectText} className="mt-2" />}
                 </li>
               ))}
             </ul>
           </div>
         )}
 
-        {detail && skills.length === 0 && arts.length === 0 && !loading && <p className="mt-2 text-[#9fc3ca]">固有スキル・アーツの登録はありません</p>}
+        {detail && skills.length === 0 && arts.length === 0 && !loading && <p className="mt-2 text-sm text-[#b4d6dc]">固有スキル・アーツの登録はありません</p>}
       </div>
     </div>
   )

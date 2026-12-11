@@ -4,6 +4,7 @@ import { YELL_COLOR_HEX, type ArtRow } from '../types/artsSkills'
 import { isPlusDamage, parseDamage, type ZoneId } from '../utils/playfield'
 import type { DeckCard } from '../utils/deckImage'
 import { AnchoredMenu } from './ZoneActionMenu'
+import { AbilityText } from './AbilityText'
 
 // パフォーマンスステップ：センター・コラボのホロメンの、どのアーツを使うかを選ぶメニュー（カードのすぐ上に出る。スマホは、中央のモーダル）。
 // 必要なエールが足りないアーツは、選べない。ダメージに「+」がついているアーツは、追加するダメージを入力できる。
@@ -49,15 +50,15 @@ export function ArtPickModal({ anchorZone, card, arts, loading, error, power, pa
                     </span>
                   ))}
                 </span>
-                <span className="text-sm font-bold text-white">{a.name || '（名前なし）'}</span>
+                <span className="text-base font-bold text-white">{a.name || '（名前なし）'}</span>
                 <span className="hud-mono ml-auto text-base font-extrabold text-[#ffd76a]">{a.damage || '0'}</span>
               </div>
               {a.specialAttackColor && (
-                <div className="mt-1 text-[11px] text-[#9fc3ca]" title={`相手が${a.specialAttackColor}のとき、+${parseDamage(a.specialAttackDamage)}`}>
+                <div className="mt-1 text-xs font-semibold text-[#cfe7ec]" title={`相手が${a.specialAttackColor}のとき、+${parseDamage(a.specialAttackDamage)}`}>
                   特攻 <span style={{ color: YELL_COLOR_HEX[a.specialAttackColor] ?? '#9aa5a8', fontWeight: 700 }}>{a.specialAttackColor}</span> {a.specialAttackDamage}
                 </div>
               )}
-              {a.effectText && <p className="mt-1 whitespace-pre-wrap text-[11px] leading-snug text-[#d7eef2]">{a.effectText}</p>}
+              {a.effectText && <AbilityText text={a.effectText} variant="menu" className="mt-1.5" />}
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 {plus && ok && (
                   <label className="flex items-center gap-1 text-xs text-[#ffe9a8]" title="追加するダメージを入力します">
