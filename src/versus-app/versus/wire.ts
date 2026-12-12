@@ -7,8 +7,8 @@ import { emptyState, initialPrep, initialTurn, mergePrep, normalizePrep, normali
 // ・カードは、ID だけを送って、受け取った側が、カードの情報を補う（通信量を、小さくするため）
 // ・ホルダー（自分だけの置き場）は、同期しない
 
-// [uid, カードID, フラグ（1: レスト／2: 裏向き／4: 公開中／8: 登場したターン）, ダメージ, パワーアップ, 最大HPアップ]
-export type WireCard = [string, number, number, number, number, number?, number?]
+// [uid, カードID, フラグ（1: レスト／2: 裏向き／4: 公開中／8: 登場したターン）, ダメージ, パワーアップ, 最大HPアップ, ログの順番, シールド]
+export type WireCard = [string, number, number, number, number, number?, number?, number?]
 export type WireDoc = {
   v: 1
   z: Partial<Record<ZoneId, WireCard[]>>
@@ -23,7 +23,7 @@ export function toWire(state: PlayState, skillUsed: Record<string, boolean>, tur
   const z: WireDoc['z'] = {}
   for (const id of Object.keys(state) as ZoneId[]) {
     if (id === 'holder' || state[id].length === 0) continue
-    z[id] = state[id].map((c) => [c.uid, c.card.id, (c.rested ? 1 : 0) | (c.faceDown ? 2 : 0) | (c.revealed ? 4 : 0) | (c.fresh ? 8 : 0), c.damage ?? 0, c.powerUp ?? 0, c.hpUp ?? 0, c.logSeq ?? 0])
+    z[id] = state[id].map((c) => [c.uid, c.card.id, (c.rested ? 1 : 0) | (c.faceDown ? 2 : 0) | (c.revealed ? 4 : 0) | (c.fresh ? 8 : 0), c.damage ?? 0, c.powerUp ?? 0, c.hpUp ?? 0, c.logSeq ?? 0, c.shield ?? 0])
   }
   const su: Record<string, boolean> = {}
   for (const [k, v] of Object.entries(skillUsed)) if (v) su[k] = true
@@ -42,10 +42,10 @@ export function fromWire(doc: WireDoc, cards: Map<number, DeckCard>): PlayState 
   for (const id of Object.keys(doc.z) as ZoneId[]) {
     if (!(id in state)) continue
     const out: PlayCard[] = []
-    for (const [uid, cardId, flags, damage, powerUp, hpUp, logSeq] of doc.z[id] ?? []) {
+    for (const [uid, cardId, flags, damage, powerUp, hpUp, logSeq, shield] of doc.z[id] ?? []) {
       const card = cards.get(cardId)
       if (!card) continue
-      out.push({ uid, card, rested: (flags & 1) !== 0, faceDown: (flags & 2) !== 0, damage, powerUp, hpUp: hpUp ?? 0, logSeq: logSeq ? logSeq : undefined, revealed: (flags & 4) !== 0, fresh: (flags & 8) !== 0 })
+      out.push({ uid, card, rested: (flags & 1) !== 0, faceDown: (flags & 2) !== 0, damage, powerUp, hpUp: hpUp ?? 0, shield: shield ?? 0, logSeq: logSeq ? logSeq : undefined, revealed: (flags & 4) !== 0, fresh: (flags & 8) !== 0 })
     }
     state[id] = out
   }

@@ -1,6 +1,6 @@
 // このファイルは、管理画面（horoka-admin）から、同期したコピーです。直接は、直さないでください（node scripts/sync-versus.mjs で、上書きされます）。直すときは、管理画面側のファイルを直して、同期してください。
 import type { DeckCard } from './deckImage'
-import { ZONE_BY_KEY, isYellCard, parseZone, unitDamage, unitHpUp, unitParts, unitPower, type PlayCard, type PlayState, type Side, type TurnState, type ZoneId, type ZoneKey } from './playfield'
+import { ZONE_BY_KEY, isYellCard, parseZone, unitDamage, unitHpUp, unitParts, unitPower, unitShield, type PlayCard, type PlayState, type Side, type TurnState, type ZoneId, type ZoneKey } from './playfield'
 
 // ===== プレイログ：盤面が変わったときに、前の盤面との差から、何が起きたかを、文にする =====
 // 自分の操作も、相手の操作（対戦中は、ルームから届く盤面）も、同じ差分から作るので、どちらの画面にも、同じログが出る
@@ -227,6 +227,14 @@ export function diffPlayLog(prev: PlayState, next: PlayState, opts: { conceal: b
       if (pp !== pn) {
         const text = pn > pp ? `${label}にパワー+${pn - pp}（合計+${pn}）` : `${label}のパワーを${pp - pn}減らした（合計+${pn}）`
         powerDrafts.push({ side: p.side, kind: 'power', text, tone: 'power', thumbs: [logThumb(nTop.card)] })
+      }
+
+      // シールド
+      const sp = unitShield(pc)
+      const sn = unitShield(nc)
+      if (sp !== sn) {
+        const text = sn > sp ? `${label}にシールド−${sn - sp}（合計−${sn}）` : `${label}のシールドを${sp - sn}減らした（合計−${sn}）`
+        damageDrafts.push({ side: p.side, kind: 'damage', text, tone: 'damage', thumbs: [logThumb(nTop.card)] })
       }
       continue
     }

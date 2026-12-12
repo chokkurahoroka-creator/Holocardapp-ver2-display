@@ -19,6 +19,7 @@ export type PlayCard = {
   damage: number // ダメージ（ダメージカウンターの合計。枠のホロメンだけが持つ。枠を出ると0に戻る）
   powerUp: number // パワーアップ（パワーアップカウンターの合計。ダメージと同じく、枠を出ると0に戻る）
   hpUp?: number // 最大HPアップ（最大HPを増やすカウンターの合計。ダメージ・パワーアップと同じく、枠を出ると0に戻る）
+  shield?: number // シールド（受けるアーツのダメージを、1回ごとに、この数だけ軽減する。ダメージ・パワーアップと同じく、枠を出ると0に戻る）
   logSeq?: number // ログに置いた順番（ログの中を、置いた順に、左から右へ並べる）
   fresh?: boolean // 登場したターン（手札・デッキ・アーカイブからステージに出したホロメン。黄色の警告マークを出す。相手のターンチェンジで消える）
   revealed?: boolean // 公開中（対戦中、手札・手札横のホルダーのカードを、相手に見せる。その場所を出ると、非公開に戻る）
@@ -92,6 +93,12 @@ export function handRowLayout(holderCount: number): { hand: { x: number; w: numb
 }
 
 export const ZONE_BY_KEY = new Map<ZoneKey, ZoneDef>(ZONES.map((z) => [z.key, z]))
+
+// 盤面ズーム：お互いの手札が、ちょうど半分、見切れる（上下の端を、手札の高さの半分のところで切る）。
+// 相手の手札は、盤面の上の端（180度回転しているため）、自分の手札は、下の端にある。切り取る高さは、上下とも同じ
+const HAND_ZONE = ZONES.find((z) => z.key === 'hand')!
+export const ZOOM_CROP = HALF_H - (HAND_ZONE.y + HAND_ZONE.h / 2)
+export const MAT_ZOOM_H = MAT_H - 2 * ZOOM_CROP // ズームしたときに見える、盤面の高さ
 
 export function zoneId(side: Side, key: ZoneKey): ZoneId {
   return `${side}:${key}`
@@ -194,7 +201,9 @@ export function moveCard(state: PlayState, uid: string, to: ZoneId, index?: numb
   const fromKey = parseZone(loc.zone)?.key
   const toKey = parseZone(to)?.key
   const entersStage = !sameZone && isSlotZone(to) && toKey !== 'oshi' && isHolomenCard(card.card) && !isOshiCard(card.card) && (fromKey === 'hand' || fromKey === 'handHolder' || fromKey === 'deck' || fromKey === 'archive')
-  const moved: PlayCard = { ...card, fresh: entersStage ? true : keepDamage ? card.fresh === true : false, faceDown: sameZone ? card.faceDown : defaultFaceDown(to), rested: sameZone ? card.rested : restedOnTarget, damage: keepDamage ? (card.damage ?? 0) : 0, powerUp: keepDamage ? (card.powerUp ?? 0) : 0, hpUp: keepDamage ? (card.hpUp ?? 0) : 0, revealed: sameZone ? card.revealed === true : false, logSeq: parseZone(to)?.key === 'log' ? (sameZone ? card.logSeq : nextLogSeq(state)) : undefined }
+  // エールを、手札の横のホルダーに入れたときは、自動で公開する（両プレイヤーに見える。ライフからホルダーに移ったエールも同じ）
+  const yellToHolder = !sameZone && toKey === 'handHolder' && isYellCard(card.card)
+  const moved: PlayCard = { ...card, fresh: entersStage ? true : keepDamage ? card.fresh === true : false, faceDown: sameZone ? card.faceDown : defaultFaceDown(to), rested: sameZone ? card.rested : restedOnTarget, damage: keepDamage ? (card.damage ?? 0) : 0, powerUp: keepDamage ? (card.powerUp ?? 0) : 0, hpUp: keepDamage ? (card.hpUp ?? 0) : 0, shield: keepDamage ? (card.shield ?? 0) : 0, revealed: sameZone ? card.revealed === true : yellToHolder, logSeq: parseZone(to)?.key === 'log' ? (sameZone ? card.logSeq : nextLogSeq(state)) : undefined }
   return { ...state, [loc.zone]: remaining, [to]: insertInto(target, moved, to, adjusted) }
 }
 
@@ -272,7 +281,7 @@ export function unitDamage(cards: PlayCard[]): number {
 
 // 枠のダメージを増やす／減らす。増やすときは、いちばん上のホロメン（表に見えているカード）に乗せる。
 // ブルームしても、下のホロメンに乗っているダメージは、そのまま引き継がれる（合計で数える）
-type CounterField = 'damage' | 'powerUp' | 'hpUp'
+type CounterField = 'damage' | 'powerUp' | 'hpUp' | 'shield'
 
 function addCounter(state: PlayState, zone: ZoneId, delta: number, field: CounterField): PlayState {
   if (delta === 0 || !isDamageableZone(state, zone)) return state
@@ -313,6 +322,26 @@ export const addHpUp = (state: PlayState, zone: ZoneId, delta: number): PlayStat
 export function clearHpUp(state: PlayState, zone: ZoneId): PlayState {
   if (!isSlotZone(zone) || unitHpUp(state[zone]) === 0) return state
   return { ...state, [zone]: state[zone].map((c) => ({ ...c, hpUp: 0 })) }
+}
+
+// ===== シールド =====
+// 枠のホロメンに乗っている、シールドの合計。受けるアーツのダメージを、1回ごとに、この数だけ軽減する（なくならない。クリアするか、枠を出るまで続く）
+export function unitShield(cards: PlayCard[]): number {
+  return unitParts(cards).holomen.reduce((n, c) => n + (c.shield ?? 0), 0)
+}
+
+export const addShield = (state: PlayState, zone: ZoneId, delta: number): PlayState => addCounter(state, zone, delta, 'shield')
+
+export function clearShield(state: PlayState, zone: ZoneId): PlayState {
+  if (!isSlotZone(zone) || unitShield(state[zone]) === 0) return state
+  return { ...state, [zone]: state[zone].map((c) => ({ ...c, shield: 0 })) }
+}
+
+// アーツのダメージ（total）から、シールドで軽減した分を引く。damage：実際に受けるダメージ／absorbed：軽減した分
+export function shieldedDamage(cards: PlayCard[], total: number): { damage: number; absorbed: number } {
+  const t = Math.max(0, Math.floor(total) || 0)
+  const absorbed = Math.min(t, unitShield(cards))
+  return { damage: t - absorbed, absorbed }
 }
 
 // ===== パワーアップカウンター =====
@@ -377,13 +406,17 @@ export function returnHandToDeck(state: PlayState, side: Side): PlayState {
   return next
 }
 
-// 指定した側の、公開中のカードを、すべて非公開に戻す（公開中のカードがなければ、同じ盤面を返す）
+// 指定した側の、公開中のカードを、すべて非公開に戻す（公開中のカードがなければ、同じ盤面を返す）。
+// ホルダーに入れたエールは、ホルダーにあるあいだ、公開のまま（戻さない）
 export function hideRevealed(state: PlayState, side: Side): PlayState {
   let next: PlayState | null = null
   for (const z of Object.keys(state) as ZoneId[]) {
-    if (parseZone(z)?.side !== side || !state[z].some((c) => c.revealed)) continue
+    const p = parseZone(z)
+    if (p?.side !== side) continue
+    const stays = (c: PlayCard): boolean => p.key === 'handHolder' && isYellCard(c.card)
+    if (!state[z].some((c) => c.revealed && !stays(c))) continue
     next ??= { ...state }
-    next[z] = state[z].map((c) => (c.revealed ? { ...c, revealed: false } : c))
+    next[z] = state[z].map((c) => (c.revealed && !stays(c) ? { ...c, revealed: false } : c))
   }
   return next ?? state
 }
@@ -683,7 +716,7 @@ export function clearBoardToHolder(state: PlayState): PlayState {
   const returned: PlayCard[] = []
   ;(Object.keys(state) as ZoneId[]).forEach((z) => {
     if (z === 'holder') return
-    state[z].forEach((c) => returned.push({ ...c, rested: false, faceDown: false, damage: 0, powerUp: 0, hpUp: 0, fresh: false, revealed: false }))
+    state[z].forEach((c) => returned.push({ ...c, rested: false, faceDown: false, damage: 0, powerUp: 0, hpUp: 0, shield: 0, fresh: false, revealed: false }))
   })
   next.holder = [...state.holder, ...returned]
   return next
@@ -703,7 +736,7 @@ export function normalizeState(raw: unknown): PlayState {
     if (!Array.isArray(list)) return
     base[z] = list
       .filter((c): c is PlayCard => !!c && typeof c === 'object' && typeof (c as PlayCard).uid === 'string' && !!(c as PlayCard).card && typeof (c as PlayCard).card.id === 'number')
-      .map((c) => ({ uid: c.uid, card: c.card, rested: c.rested === true, faceDown: c.faceDown === true, damage: typeof c.damage === 'number' && c.damage > 0 ? c.damage : 0, powerUp: typeof c.powerUp === 'number' && c.powerUp > 0 ? c.powerUp : 0, hpUp: typeof c.hpUp === 'number' && c.hpUp > 0 ? c.hpUp : 0, fresh: c.fresh === true, revealed: c.revealed === true, logSeq: typeof c.logSeq === 'number' ? c.logSeq : undefined }))
+      .map((c) => ({ uid: c.uid, card: c.card, rested: c.rested === true, faceDown: c.faceDown === true, damage: typeof c.damage === 'number' && c.damage > 0 ? c.damage : 0, powerUp: typeof c.powerUp === 'number' && c.powerUp > 0 ? c.powerUp : 0, hpUp: typeof c.hpUp === 'number' && c.hpUp > 0 ? c.hpUp : 0, shield: typeof c.shield === 'number' && c.shield > 0 ? c.shield : 0, fresh: c.fresh === true, revealed: c.revealed === true, logSeq: typeof c.logSeq === 'number' ? c.logSeq : undefined }))
   })
   return base
 }
@@ -1042,4 +1075,4 @@ export function loseLifeToHolder(state: PlayState, side: Side): { state: PlaySta
   const top = life[life.length - 1]
   if (!top) return { state, moved: false, remaining: 0 }
   return { state: moveCard(state, top.uid, zoneId(side, 'handHolder')), moved: true, remaining: life.length - 1 }
-}
+}　　

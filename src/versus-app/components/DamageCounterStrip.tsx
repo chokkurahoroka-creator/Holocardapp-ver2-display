@@ -13,7 +13,8 @@ export const CHIP_INFO: Record<ChipKind, { label: string; color: string; name: s
   heal: { label: '回復', color: '#34d399', name: '回復', hint: 'ダメージを回復（減らす）' },
   hp: { label: 'HP+', color: '#16a34a', name: '最大HPアップ', hint: '最大HPアップ' },
   power: { label: 'PW+', color: '#f59e0b', name: 'パワーアップ', hint: 'パワーアップ' },
-  clear: { label: 'クリア', color: '#94a3b8', name: 'クリア', hint: 'ダメージ・パワーアップ・最大HPアップを、選んでクリア' },
+  shield: { label: 'SH', color: '#38bdf8', name: 'シールド', hint: 'シールド（受けるアーツのダメージを、その数だけ軽減）' },
+  clear: { label: 'クリア', color: '#94a3b8', name: 'クリア', hint: 'ダメージ・パワーアップ・最大HPアップ・シールドを、選んでクリア' },
 }
 
 type Props = {
@@ -230,7 +231,7 @@ export function DamageCounterStrip({ compact, pending, onDragStart, onDragEnd, o
   useEffect(() => {
     const el = rootRef.current
     if (!compact || !el) return
-    const count = 7 + (onLog ? 1 : 0) // チップ5個・サイコロ・じゃんけん（・ログ）
+    const count = 8 + (onLog ? 1 : 0) // チップ6個・サイコロ・じゃんけん（・ログ）
     const gap = 4
     const calc = () => {
       if (window.matchMedia('(min-width: 1280px)').matches) {
@@ -300,6 +301,7 @@ export function DamageCounterStrip({ compact, pending, onDragStart, onDragEnd, o
           {tag('BOOST')}
           {token('power')}
           {token('hp')}
+          {token('shield')}
         </div>
         {!compact && <Divider />}
         <div className={group}>
@@ -379,14 +381,15 @@ export type ChipDialogInfo = {
   damage: number // いま乗っているダメージ
   power: number // いま乗っているパワーアップ
   hpUp: number // いま乗っている最大HPアップ
+  shield: number // いま乗っているシールド
   remain: number | null // いまの残りHP（HPが分からないときは null）
 }
-export type ChipSubmit = { amount: number } | { clear: { damage: boolean; power: boolean; hp: boolean } }
+export type ChipSubmit = { amount: number } | { clear: { damage: boolean; power: boolean; hp: boolean; shield: boolean } }
 
 export function ChipDialog({ info, onSubmit, onCancel }: { info: ChipDialogInfo; onSubmit: (v: ChipSubmit) => void; onCancel: () => void }) {
   const meta = CHIP_INFO[info.chip]
   const [text, setText] = useState('10') // 数値は、10ずつ増減する（直接、打ち込んでもよい）
-  const [sel, setSel] = useState({ damage: info.damage > 0, power: info.power > 0, hp: info.hpUp > 0 })
+  const [sel, setSel] = useState({ damage: info.damage > 0, power: info.power > 0, hp: info.hpUp > 0, shield: info.shield > 0 })
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     inputRef.current?.focus()
@@ -394,7 +397,7 @@ export function ChipDialog({ info, onSubmit, onCancel }: { info: ChipDialogInfo;
   const amount = Math.floor(Number(text.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))))
   const amountOk = Number.isFinite(amount) && amount > 0
   const bump = (d: number) => setText(String(Math.max(10, (Number.isFinite(amount) ? amount : 0) + d))) // 10ずつ増減（いちばん小さいのは、10）
-  const clearOk = sel.damage || sel.power || sel.hp
+  const clearOk = sel.damage || sel.power || sel.hp || sel.shield
   const submit = () => {
     if (info.chip === 'clear') {
       if (clearOk) onSubmit({ clear: sel })
@@ -409,12 +412,15 @@ export function ChipDialog({ info, onSubmit, onCancel }: { info: ChipDialogInfo;
           ? `いまの最大HPアップ：+${info.hpUp}`
           : info.chip === 'power'
             ? `いまのパワーアップ：+${info.power}`
-            : ''
+            : info.chip === 'shield'
+              ? `いまのシールド：−${info.shield}（アーツのダメージを、1回ごとに、この数だけ軽減します）`
+              : ''
 
-  const clearRows: { key: 'damage' | 'power' | 'hp'; label: string; value: number }[] = [
+  const clearRows: { key: 'damage' | 'power' | 'hp' | 'shield'; label: string; value: number }[] = [
     { key: 'damage', label: 'ダメージ', value: info.damage },
     { key: 'power', label: 'パワーアップ', value: info.power },
     { key: 'hp', label: '最大HPアップ', value: info.hpUp },
+    { key: 'shield', label: 'シールド', value: info.shield },
   ]
 
   return createPortal(
@@ -447,7 +453,7 @@ export function ChipDialog({ info, onSubmit, onCancel }: { info: ChipDialogInfo;
                 <label className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${r.value === 0 ? 'opacity-40' : 'cursor-pointer'}`} style={{ borderColor: sel[r.key] ? meta.color : '#143844', background: sel[r.key] ? 'rgba(148,163,184,0.16)' : 'transparent', color: '#d7eef2' }}>
                   <input type="checkbox" disabled={r.value === 0} checked={sel[r.key]} onChange={(e) => setSel((s) => ({ ...s, [r.key]: e.target.checked }))} />
                   <span className="flex-1">{r.label}</span>
-                  <span className="hud-mono text-xs text-[#9fc3ca]">{r.key === 'damage' ? r.value : `+${r.value}`}</span>
+                  <span className="hud-mono text-xs text-[#9fc3ca]">{r.key === 'damage' ? r.value : r.key === 'shield' ? `−${r.value}` : `+${r.value}`}</span>
                 </label>
               </li>
             ))}

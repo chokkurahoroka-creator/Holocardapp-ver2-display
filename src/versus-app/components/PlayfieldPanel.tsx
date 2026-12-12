@@ -15,11 +15,13 @@ import { compareDeckCards, type DeckCard } from '../utils/deckImage'
 import {
   HALF_W,
   MAT_H,
+  MAT_ZOOM_H,
   ZONES,
   addDamage,
   addHpUp,
   addNewCard,
   addPower,
+  addShield,
   addRecipeToHolder,
   applyDamage,
   archiveSplit,
@@ -55,6 +57,7 @@ import {
   resetSideToInitial,
   clearDamage,
   clearPower,
+  clearShield,
   countCards,
   countReturnableToDeck,
   countYellsOutsideYellDeck,
@@ -79,12 +82,14 @@ import {
   skillCost,
   returnAllYellsToYellDeck,
   setupFromRecipe,
+  shieldedDamage,
   shuffleZone,
   toggleUnitRest,
   unitDamage,
   unitHpUp,
   unitParts,
   unitPower,
+  unitShield,
   updateCard,
   zoneId,
   zoneLabel,
@@ -129,6 +134,7 @@ const BOARD_W_MAX = 1500
 const SKILL_KEY = 'horoka-admin:playfield:skills:v1'
 const TURN_KEY = 'horoka-admin:playfield:turn:v1'
 const ZOOM_KEY = 'horoka-admin:playfield:zoom'
+const HANDZOOM_KEY = 'horoka-admin:playfield:handzoom'
 
 const KIND_OPTIONS = [
   { value: '', label: 'すべての種類' },
@@ -388,6 +394,11 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   useEffect(() => {
     localStorage.setItem(ZOOM_KEY, zoom)
   }, [zoom])
+  // 盤面ズーム：お互いの手札が、半分見切れるくらいに、上下を切り取って、大きく表示する（既定：オン。この端末に記録）
+  const [handZoom, setHandZoom] = useState<boolean>(() => localStorage.getItem(HANDZOOM_KEY) !== 'off')
+  useEffect(() => {
+    localStorage.setItem(HANDZOOM_KEY, handZoom ? 'on' : 'off')
+  }, [handZoom])
 
   // デッキ読み込み
   const [deckId, setDeckId] = useState('')
@@ -676,6 +687,17 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     if (delta > 0) setMessage(`${unitParts(base[zone]).top?.card.card_name ?? ''}にパワーアップ+${delta}（合計+${unitPower(next[zone])}）`)
   }
 
+  // シールドを乗せる／外す。乗せると、そのホロメンが受けるアーツのダメージを、1回ごとに、その数だけ軽減する（ダメージカウンターを直接置くチップは、軽減しない）
+  const shieldUnit = (zone: ZoneId, delta: number, base: PlayState = state) => {
+    if (!isDamageableZone(base, zone)) {
+      setMessage('シールドを乗せられるのは、センター・コラボ・バックステージのホロメンです')
+      return
+    }
+    const next = addShield(base, zone, delta)
+    setState(next)
+    if (delta > 0) setMessage(`${unitParts(base[zone]).top?.card.card_name ?? ''}にシールド−${delta}（合計−${unitShield(next[zone])}。受けるアーツのダメージを、1回ごとに、その数だけ軽減します）`)
+  }
+
   // 最大HPアップを乗せる／外す。外して最大HPが下がり、ダメージが最大HP以上になったときは、アーカイブへ送る
   const hpUpUnit = (zone: ZoneId, delta: number, base: PlayState = state) => {
     if (!isDamageableZone(base, zone)) {
@@ -853,6 +875,10 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     const loc = findCard(state, uid)
     if (!loc) return
     const now = state[loc.zone][loc.index]!
+    if (loc.zone === zoneId('me', 'handHolder') && isYellCard(now.card)) {
+      setMessage('ホルダーに入れたエールは、自動で公開されます（公開をやめることは、できません）')
+      return
+    }
     setState((s) => updateCard(s, uid, { revealed: !s[loc.zone][loc.index]!.revealed }))
     setMessage(now.revealed ? `${now.card.card_name}の公開をやめました` : `${now.card.card_name}を公開しました（相手に見えます）`)
   }
@@ -1175,6 +1201,10 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
         next = clearPower(next, zone)
         done.push('パワーアップ')
       }
+      if (v.clear.shield && unitShield(next[zone]) > 0) {
+        next = clearShield(next, zone)
+        done.push('シールド')
+      }
       const name = unitParts(base[zone]).top?.card.card_name ?? ''
       if (v.clear.hp && unitHpUp(next[zone]) > 0) {
         done.push('最大HPアップ')
@@ -1192,6 +1222,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     else if (chip === 'heal') damageUnit(zone, -v.amount, base)
     else if (chip === 'power') powerUnit(zone, v.amount, base)
     else if (chip === 'hp') hpUpUnit(zone, v.amount, base)
+    else if (chip === 'shield') shieldUnit(zone, v.amount, base)
   }
   const chipZones = useMemo(() => [...attackTargetZones(state, 'me'), ...attackTargetZones(state, 'opp')], [state])
 
@@ -1278,17 +1309,21 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     if (r.extra > 0) parts.push(`追加+${r.extra}`)
     if (r.power > 0) parts.push(`パワーアップ+${r.power}`)
     if (r.special > 0) parts.push(`特攻+${r.special}`)
+    // 相手のホロメンに、シールドがあるときは、その分を、軽減する
+    const sh = shieldedDamage(stateRef.current[zone], r.total)
+    if (sh.absorbed > 0) parts.push(`シールド−${sh.absorbed}`)
+    const dealt = sh.damage
     const attackerName = unitParts(stateRef.current[attack.from]).top?.card.card_name ?? ''
-    const note = `${attackerName}の「${attack.art.name || 'アーツ'}」：${parts.join('、')} ＝ ${r.total}`
+    const note = `${attackerName}の「${attack.art.name || 'アーツ'}」：${parts.join('、')} ＝ ${dealt}`
     const from = attack.from
     setAttack(null)
-    if (r.total <= 0) {
-      setMessage(`${note}（ダメージが0のため、何も起きません）`)
+    if (dealt <= 0) {
+      setMessage(r.total <= 0 ? `${note}（ダメージが0のため、何も起きません）` : `${note}（シールドで、ダメージを全て軽減しました）`)
       return
     }
     // 矢印が相手に届くころに、ダメージが入る（相手の画面にも、矢印を出す）
-    pushFx({ kind: 'attack', from, to: zone, amount: r.total, art: attack.art.name || 'アーツ', parts: parts.join('、') }, true, 900)
-    window.setTimeout(() => damageUnit(zone, r.total, stateRef.current, note, true), 480)
+    pushFx({ kind: 'attack', from, to: zone, amount: dealt, art: attack.art.name || 'アーツ', parts: parts.join('、') }, true, 900)
+    window.setTimeout(() => damageUnit(zone, dealt, stateRef.current, note, true), 480)
   }
 
   // 枠を選ばせるモード（盤面の、光る枠）
@@ -1616,7 +1651,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   // 盤面の大きさ：PCは、既定で全体が画面に収まる大きさ。タッチ端末（スマホ）は、横幅に合わせる
   // 画面の上のバー・見出し・余白の分（約250px）を引いた高さに、盤面全体を収める
   const fitHeight = !isTouch && zoom === 'fit' ? Math.max(380, viewportH - (fullscreen ? 20 : 250)) : undefined
-  const boardColAuto = fitHeight ? `${Math.min(900, Math.round(HALF_W * (fitHeight / MAT_H)) + 28)}px` : 'minmax(0, 1fr)'
+  const boardColAuto = fitHeight ? `${Math.min(900, Math.round(HALF_W * (fitHeight / (handZoom ? MAT_ZOOM_H : MAT_H))) + 28)}px` : 'minmax(0, 1fr)'
 
   // PC画面の列の幅（プレイログの幅・盤面の幅）。スプリッターで変えると、この端末に記録されて、次回も同じ幅になる
   const [layout, setLayout] = useState<{ logW: number; boardW: number | null }>(() => {
@@ -1961,7 +1996,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     const hpUp = unitHpUp(selectedUnit.cards)
     const baseHp = selectedUnit.parts.top ? hpOf(selectedUnit.parts.top.card) : null
     const maxHp = baseHp === null ? null : baseHp + hpUp // 最大HP＝カードのHP＋最大HPアップ
-    return { zone: selectedUnit.zone, dmg, pow: unitPower(selectedUnit.cards), hpUp, maxHp, remain: maxHp === null ? null : Math.max(0, maxHp - dmg) }
+    return { zone: selectedUnit.zone, dmg, pow: unitPower(selectedUnit.cards), shd: unitShield(selectedUnit.cards), hpUp, maxHp, remain: maxHp === null ? null : Math.max(0, maxHp - dmg) }
   })()
 
   // 戻る：直前の操作を取り消す（UNDO_LIMIT 回前まで）
@@ -2164,7 +2199,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
         return (
           <ChipDialog
             key={`${chipInput.zone}:${chipInput.chip}`}
-            info={{ chip: chipInput.chip, cardName: top?.card.card_name ?? '', damage: unitDamage(cards), power: unitPower(cards), hpUp: unitHpUp(cards), remain: baseHp === null ? null : Math.max(0, baseHp + unitHpUp(cards) - unitDamage(cards)) }}
+            info={{ chip: chipInput.chip, cardName: top?.card.card_name ?? '', damage: unitDamage(cards), power: unitPower(cards), hpUp: unitHpUp(cards), shield: unitShield(cards), remain: baseHp === null ? null : Math.max(0, baseHp + unitHpUp(cards) - unitDamage(cards)) }}
             onSubmit={submitChip}
             onCancel={() => setChipInput(null)}
           />
@@ -2329,6 +2364,12 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
           </svg>
           {historyCount > 0 && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#ffd76a] px-1 text-[10px] font-bold text-[#2b1a00]">{historyCount}</span>}
         </button>
+        <button type="button" onClick={() => setHandZoom((v) => !v)} aria-pressed={handZoom} title={handZoom ? '盤面ズームを解除（盤面全体を表示）' : '盤面ズーム（お互いの手札が半分見切れるくらいに、拡大して表示）'} aria-label="盤面ズーム" className="grid place-items-center rounded-full border text-[#4ce0e6] shadow-lg" style={{ width: 38, height: 38, borderColor: handZoom ? '#4ce0e6' : 'rgba(76,224,230,0.7)', background: handZoom ? 'rgba(76,224,230,0.28)' : 'rgba(6,18,23,0.9)' }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M21 21l-4.3-4.3M11 8v6M8 11h6" />
+          </svg>
+        </button>
         <button type="button" onClick={toggleFullscreen} title={fullscreen ? '全画面を終了' : '全画面表示（盤面を大きく表示）'} aria-label={fullscreen ? '全画面を終了' : '全画面表示'} className="grid place-items-center rounded-full border border-[#4ce0e6]/70 bg-[#061217]/90 text-[#4ce0e6] shadow-lg" style={{ width: 38, height: 38 }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {fullscreen ? <path d="M9 3v4a2 2 0 0 1-2 2H3M15 3v4a2 2 0 0 0 2 2h4M9 21v-4a2 2 0 0 0-2-2H3M15 21v-4a2 2 0 0 1 2-2h4" /> : <path d="M3 9V5a2 2 0 0 1 2-2h4M15 3h4a2 2 0 0 1 2 2v4M21 15v4a2 2 0 0 1-2 2h-4M9 21H5a2 2 0 0 1-2-2v-4" />}
@@ -2439,6 +2480,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
             touchMode={isTouch}
             moveMode={moveMode}
             maxHeight={fitHeight}
+            zoomHands={handZoom}
             overPos={overPos}
             fx={fxList}
             turn={turn}
@@ -2558,6 +2600,16 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
                     </button>
                     <button type="button" className="btn-secondary !px-2 !py-0.5 text-[11px]" onClick={() => hpUpUnit(selectedDamage.zone, -selectedDamage.hpUp)} disabled={selectedDamage.hpUp === 0}>
                       最大HPアップを消す
+                    </button>
+                    <span className="ml-2 text-[#7dd3fc]">シールド−{selectedDamage.shd}</span>
+                    <button type="button" className="btn-secondary !px-2 !py-0.5 text-[11px]" onClick={() => shieldUnit(selectedDamage.zone, -10)} disabled={selectedDamage.shd === 0} title="シールドを10減らす">
+                      −10
+                    </button>
+                    <button type="button" className="btn-secondary !px-2 !py-0.5 text-[11px]" onClick={() => shieldUnit(selectedDamage.zone, 10)} title="シールドを10乗せる（受けるアーツのダメージを、10軽減）">
+                      ＋10
+                    </button>
+                    <button type="button" className="btn-secondary !px-2 !py-0.5 text-[11px]" onClick={() => shieldUnit(selectedDamage.zone, -selectedDamage.shd)} disabled={selectedDamage.shd === 0}>
+                      シールドを消す
                     </button>
                   </div>
                 )}
@@ -2856,6 +2908,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
                   <CounterRow color="#ef4444" name="ダメージ" value={selectedDamage.dmg} onMinus={() => damageUnit(selectedDamage.zone, -10)} onPlus={() => damageUnit(selectedDamage.zone, 10, undefined, '', true)} onClear={() => setState((st) => clearDamage(st, selectedDamage.zone))} />
                   <CounterRow color="#f59e0b" name="パワー" prefix="+" value={selectedDamage.pow} onMinus={() => powerUnit(selectedDamage.zone, -10)} onPlus={() => powerUnit(selectedDamage.zone, 10)} />
                   <CounterRow color="#16a34a" name="最大HP" prefix="+" value={selectedDamage.hpUp} onMinus={() => hpUpUnit(selectedDamage.zone, -10)} onPlus={() => hpUpUnit(selectedDamage.zone, 10)} />
+                  <CounterRow color="#38bdf8" name="シールド" prefix="−" value={selectedDamage.shd} onMinus={() => shieldUnit(selectedDamage.zone, -10)} onPlus={() => shieldUnit(selectedDamage.zone, 10)} />
                 </div>
               )}
               {selectedUnit && (

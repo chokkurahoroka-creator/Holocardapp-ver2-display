@@ -7,10 +7,10 @@ import type { GhostSpec } from '../hooks/useTouchDrag'
 import { backStyleOf } from '../utils/cardBack'
 import { setScaledDragImage } from '../utils/dragImage'
 import { ATTRIBUTE_COLORS, COLORLESS, parseAttribute } from '../utils/attribute'
-import { HALF_GAP, HALF_H, HALF_W, LOG_FRAME_H, LOG_LABEL_H, LOG_PAD, LOG_W, LOG_X, MAT_H, SIDE_PANEL_W, SIDE_PANEL_X, ZONES, skillCost, handRowLayout, ZONE_BY_KEY, findCard, slotBlocked, parseZone, archiveSplit, isDamageableZone, unitDamage, unitHpUp, unitPower, unitParts, zoneId, PHASE_LABEL, type BloomStage, type PlayCard, type PlayState, type Side, type TurnState, type ZoneDef, type ZoneId, type ZoneKey } from '../utils/playfield'
+import { HALF_GAP, HALF_H, HALF_W, LOG_FRAME_H, LOG_LABEL_H, LOG_PAD, LOG_W, LOG_X, MAT_H, SIDE_PANEL_W, SIDE_PANEL_X, ZONES, skillCost, handRowLayout, ZONE_BY_KEY, findCard, slotBlocked, parseZone, archiveSplit, isDamageableZone, unitDamage, unitHpUp, unitPower, unitShield, unitParts, zoneId, PHASE_LABEL, ZOOM_CROP, type BloomStage, type PlayCard, type PlayState, type Side, type TurnState, type ZoneDef, type ZoneId, type ZoneKey } from '../utils/playfield'
 
 // チップの種類（ダメージ・回復・最大HPアップ・パワーアップ・クリア）。数値は、つけ先を選んだあとに、打ち込む
-export type ChipKind = 'damage' | 'heal' | 'hp' | 'power' | 'clear'
+export type ChipKind = 'damage' | 'heal' | 'hp' | 'power' | 'shield' | 'clear'
 // ドラッグ中のもの。card: 1枚のカード／unit: 枠の中身全体（ブルーム・サポート・エールごと）／search: 検索結果（新しいカード）／chip: チップ（ホロメンへドラッグすると、数値の入力が開く）
 export type PlayDrag = { kind: 'card'; uid: string } | { kind: 'unit'; zone: ZoneId } | { kind: 'search'; card: DeckCard } | { kind: 'chip'; chip: ChipKind } | null
 export type DragItem = NonNullable<PlayDrag>
@@ -167,6 +167,7 @@ export type BoardProps = {
   readOnly?: boolean // 見るだけ（管理画面の観戦）。ターンのボタンも、手札の操作ボタンも、押せない
   pick: PickState | null // 枠を選ばせているとき
   onPickZone: (zone: ZoneId) => void // 光っている枠を、クリック（タップ）したとき
+  zoomHands?: boolean // 盤面ズーム：お互いの手札が、半分見切れるくらいに、上下を切り取って、大きく表示する
 }
 
 const concealsSide = (p: Pick<BoardProps, 'concealSide'>, side: Side): boolean => p.concealSide === 'both' || p.concealSide === side
@@ -653,11 +654,12 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
       const dmgTotal = counterZone ? unitDamage(cards) : 0
       const powTotal = counterZone ? unitPower(cards) : 0
       const hpUpTotal = counterZone ? unitHpUp(cards) : 0
+      const shdTotal = counterZone ? unitShield(cards) : 0
       const baseHp = counterZone && parts.top ? p.hpOf(parts.top.card) : null
       const maxHp = baseHp === null ? null : baseHp + hpUpTotal // 最大HP＝カードのHP＋最大HPアップ
       const remain = maxHp === null ? null : Math.max(0, maxHp - dmgTotal)
       const pill = (bg: string, color: string, size = 22): CSSProperties => ({ padding: '1px 10px', borderRadius: 999, background: bg, color, fontWeight: 800, fontSize: size, lineHeight: 1.3, whiteSpace: 'nowrap' })
-      const hasInfo = blooms > 0 || remain !== null || dmgTotal > 0 || powTotal > 0 || hpUpTotal > 0
+      const hasInfo = blooms > 0 || remain !== null || dmgTotal > 0 || powTotal > 0 || hpUpTotal > 0 || shdTotal > 0
 
       // つけているサポート：カードの右側に、横へ出して並べる。古いカードが上、新しいカードが下。クリック／タップで、カードを大きく表示する
       const sups = parts.supports
@@ -693,11 +695,12 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
                   {remain}/{maxHp}
                 </span>
               )}
-              {(dmgTotal > 0 || powTotal > 0 || hpUpTotal > 0) && (
+              {(dmgTotal > 0 || powTotal > 0 || hpUpTotal > 0 || shdTotal > 0) && (
                 <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}>
                   {hpUpTotal > 0 && <span title="最大HPアップの合計" style={pill('#16a34a', '#fff')}>H:+{hpUpTotal}</span>}
                   {dmgTotal > 0 && <span title="ダメージの合計" style={pill('#b91c1c', '#fff')}>D:{dmgTotal}</span>}
                   {powTotal > 0 && <span title="パワーアップの合計" style={pill('#f59e0b', '#3b1d00')}>P:+{powTotal}</span>}
+                  {shdTotal > 0 && <span title="シールドの合計（受けるアーツのダメージを、1回ごとに、この数だけ軽減）" style={pill('#38bdf8', '#03202e')}>S:−{shdTotal}</span>}
                 </div>
               )}
             </div>
@@ -1812,15 +1815,19 @@ function PlayfieldBoardImpl(props: BoardProps) {
     return () => ro.disconnect()
   }, [])
 
+  // 盤面ズーム：上下を、手札の半分の高さで切り取って、見える高さを小さくする（そのぶん、大きく表示できる）
+  const crop = props.zoomHands ? ZOOM_CROP : 0
+  const visH = MAT_H - 2 * crop
   const byWidth = wrapW / HALF_W
-  const byHeight = props.maxHeight ? props.maxHeight / MAT_H : Number.POSITIVE_INFINITY
+  const byHeight = props.maxHeight ? props.maxHeight / visH : Number.POSITIVE_INFINITY
   const scale = Math.max(0.15, Math.min(byWidth, byHeight))
 
   return (
     <div ref={wrapRef} style={{ width: '100%', touchAction: 'manipulation' }} onClick={() => props.onSelect(null)}>
       <style>{FX_CSS}</style>
-      <div style={{ position: 'relative', width: HALF_W * scale, height: MAT_H * scale, margin: '0 auto' }}>
-        <div style={{ position: 'absolute', left: 0, top: 0, width: HALF_W, height: MAT_H, transform: `scale(${scale})`, transformOrigin: '0 0', background: 'rgba(6,18,23,0.55)', borderRadius: 24 }}>
+      {/* 上下だけ切り取る（左右は、メニューなどが、はみ出せるように、切らない） */}
+      <div style={{ position: 'relative', width: HALF_W * scale, height: visH * scale, margin: '0 auto', clipPath: crop > 0 ? 'inset(0 -3000px)' : undefined }}>
+        <div style={{ position: 'absolute', left: 0, top: -crop * scale, width: HALF_W, height: MAT_H, transform: `scale(${scale})`, transformOrigin: '0 0', background: 'rgba(6,18,23,0.55)', borderRadius: 24 }}>
           <Half side="opp" p={props} style={{ top: 0, transform: 'rotate(180deg)' }} />
           <div style={{ position: 'absolute', left: 40, right: 40, top: HALF_H + HALF_GAP / 2, borderTop: '4px dotted #5a727b' }} />
           <Half side="me" p={props} style={{ top: HALF_H + HALF_GAP }} />
@@ -1836,6 +1843,6 @@ function PlayfieldBoardImpl(props: BoardProps) {
 
 // 盤面に関係するデータが変わったときだけ、描き直す（メッセージ・検索・プレビューなど、盤面と関係ない変更では、描き直さない）。
 // コールバック（on〜）は、比べない。呼ぶ側（PlayfieldPanel）が、常に最新の処理を呼ぶ、変わらない関数を渡す
-const BOARD_DATA_KEYS = ['state', 'selectedUid', 'drag', 'overZone', 'overPos', 'hpOf', 'touchMode', 'moveMode', 'maxHeight', 'fx', 'oshiSkills', 'skillUsed', 'turn', 'concealSide', 'readOnly', 'hideStage', 'lockTurn', 'pick'] as const satisfies readonly (keyof BoardProps)[]
+const BOARD_DATA_KEYS = ['state', 'selectedUid', 'drag', 'overZone', 'overPos', 'hpOf', 'touchMode', 'moveMode', 'maxHeight', 'fx', 'oshiSkills', 'skillUsed', 'turn', 'concealSide', 'readOnly', 'hideStage', 'lockTurn', 'pick', 'zoomHands'] as const satisfies readonly (keyof BoardProps)[]
 const sameBoardData = (a: BoardProps, b: BoardProps): boolean => BOARD_DATA_KEYS.every((k) => a[k] === b[k])
 export const PlayfieldBoard = memo(PlayfieldBoardImpl, sameBoardData)
