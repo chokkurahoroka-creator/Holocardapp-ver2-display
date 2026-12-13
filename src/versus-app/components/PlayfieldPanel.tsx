@@ -1841,13 +1841,14 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
 
   // 盤面（PlayfieldBoard）へ渡す処理。盤面は、データが変わったときだけ描き直す（メモ化）ので、渡す関数は変わらないものにして、
   // 呼ばれたときに、そのときの最新の処理（boardHandlers.current）を呼ぶ。これで、古い盤面を見た処理が呼ばれることはない
-  type BoardHandlers = Pick<BoardProps, 'onTurnChange' | 'onToggleFirst' | 'onHandReturnAll' | 'onHandSort' | 'onHolderReturn' | 'onInspect' | 'onToggleSkill' | 'onDragStart' | 'onDeckMenu' | 'onTouchDragStart' | 'onDragEnd' | 'onDragOverZone' | 'onDropZone' | 'onZoneTap' | 'onSelect' | 'onToggleRest' | 'onToggleReveal' | 'onFlip' | 'onPreview' | 'onOpenZone' | 'onPickZone'>
+  type BoardHandlers = Pick<BoardProps, 'onTurnChange' | 'onToggleFirst' | 'onHandReturnAll' | 'onHandSort' | 'onHolderReturn' | 'onInspect' | 'onToggleSkill' | 'onDragStart' | 'onDeckMenu' | 'onShuffleZone' | 'onTouchDragStart' | 'onDragEnd' | 'onDragOverZone' | 'onDropZone' | 'onZoneTap' | 'onSelect' | 'onToggleRest' | 'onToggleReveal' | 'onFlip' | 'onPreview' | 'onOpenZone' | 'onPickZone'>
   const boardHandlers = useRef<BoardHandlers | null>(null)
   useEffect(() => {
     const handlers: BoardHandlers = {
       onTurnChange: handleTurnChange,
       onToggleFirst: toggleFirst,
       onHandReturnAll: (side) => void handleHandReturnAll(side),
+      onShuffleZone: shuffle,
       onHandSort: handleHandSort,
       onHolderReturn: handleHolderReturn,
       onInspect: (c) => {
@@ -1879,7 +1880,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     // エールステップ中は、エールをつける操作（onPickZone）と、カードの確認（onPreview・onInspect）だけ、できる
     const blocked = () => setMessage(YELL_LOCK_MSG)
     boardHandlers.current = yellLock
-      ? { ...handlers, onToggleFirst: blocked, onHandReturnAll: blocked, onHandSort: blocked, onHolderReturn: blocked, onToggleSkill: blocked, onDragStart: () => {}, onTouchDragStart: () => {}, onDeckMenu: blocked, onDropZone: blocked, onZoneTap: blocked, onSelect: () => {}, onToggleRest: blocked, onToggleReveal: blocked, onFlip: blocked, onOpenZone: blocked }
+      ? { ...handlers, onToggleFirst: blocked, onHandReturnAll: blocked, onHandSort: blocked, onShuffleZone: blocked, onHolderReturn: blocked, onToggleSkill: blocked, onDragStart: () => {}, onTouchDragStart: () => {}, onDeckMenu: blocked, onDropZone: blocked, onZoneTap: blocked, onSelect: () => {}, onToggleRest: blocked, onToggleReveal: blocked, onFlip: blocked, onOpenZone: blocked }
       : handlers
   })
   const stableBoardHandlers = useMemo<BoardHandlers>(
@@ -1887,6 +1888,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       onTurnChange: (side) => boardHandlers.current!.onTurnChange(side),
       onToggleFirst: () => boardHandlers.current!.onToggleFirst(),
       onHandReturnAll: (side) => boardHandlers.current!.onHandReturnAll(side),
+      onShuffleZone: (zone) => boardHandlers.current!.onShuffleZone(zone),
       onHandSort: (side) => boardHandlers.current!.onHandSort(side),
       onHolderReturn: (side, pos) => boardHandlers.current!.onHolderReturn(side, pos),
       onInspect: (c) => boardHandlers.current!.onInspect(c),

@@ -1075,4 +1075,4 @@ export function loseLifeToHolder(state: PlayState, side: Side): { state: PlaySta
   const top = life[life.length - 1]
   if (!top) return { state, moved: false, remaining: 0 }
   return { state: moveCard(state, top.uid, zoneId(side, 'handHolder')), moved: true, remaining: life.length - 1 }
-}　　
+}

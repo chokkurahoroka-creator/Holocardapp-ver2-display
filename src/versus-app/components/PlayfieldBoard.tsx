@@ -160,6 +160,7 @@ export type BoardProps = {
   onInspect: (card: DeckCard) => void // 相手が公開したカードを、詳しく見る
   onHandReturnAll: (side: Side) => void // 手札の左：手札を、全てデッキに戻す
   onHandSort: (side: Side) => void // 手札の左：手札を、並び替える
+  onShuffleZone: (zone: ZoneId) => void // ホロパワーの上の「シャッフル」ボタン：そのゾーンのカードを、シャッフルする
   onHolderReturn: (side: Side, pos: 'top' | 'bottom') => void // ホルダーの上：ホルダーのカードを、全て、デッキ（エールは、エールデッキ）の上／下へ戻す
   concealSide?: Side | 'both' // 対戦中：この側の、手札などの中身は、伏せて見せない（相手の側）。'both'：両方（管理画面の観戦で、手札を伏せるとき）
   hideStage?: Side // 対戦の準備中：この側の、ステージ（センター・コラボ・バック）のカードは、裏向きに隠して見せない（セットしたホロメンを、相手に見せない）
@@ -1576,7 +1577,8 @@ function Half({ side, p, style }: { side: Side; p: BoardProps; style: CSSPropert
       })}
       {/* 手札の左：全て戻す・並び替えのボタン（対戦中、相手の側には出さない） */}
       {!concealsSide(p, side) && !p.readOnly && (
-        <div onClick={(e) => e.stopPropagation()} style={{ position: 'absolute', left: HAND_BTN_X, top: handDef.y, width: HAND_BTN_W, height: handDef.h, display: 'flex', flexDirection: 'column', gap: 10, zIndex: 15 }}>
+        // 盤面ズーム中は、手札の下半分が切れて、下のボタン（並び替え）が押せなくなるので、手札の上の空きに、横に並べる（バックステージの印の左）
+        <div onClick={(e) => e.stopPropagation()} style={p.zoomHands ? { position: 'absolute', left: HAND_BTN_X, top: handDef.y - ZOOM_BTN_H - 4, width: 2 * ZOOM_BTN_W + 8, height: ZOOM_BTN_H, display: 'flex', flexDirection: 'row', gap: 8, zIndex: 15 } : { position: 'absolute', left: HAND_BTN_X, top: handDef.y, width: HAND_BTN_W, height: handDef.h, display: 'flex', flexDirection: 'column', gap: 10, zIndex: 15 }}>
           <HandActionButton label="全て戻す" title="手札のカードを、全てデッキに戻します（シャッフルはしません）" disabled={handCount === 0} onClick={() => p.onHandReturnAll(side)} />
           <HandActionButton label="並び替え" title="手札を、ホロメン（2nd→1st→Debut）→サポート→その他の順に並べ替えます" disabled={handCount < 2} onClick={() => p.onHandSort(side)} />
         </div>
@@ -1588,6 +1590,16 @@ function Half({ side, p, style }: { side: Side; p: BoardProps; style: CSSPropert
           <HandActionButton label="下に戻す" title="ホルダーのカードを、全て、デッキの一番下に戻します（エールは、エールデッキの一番下）" disabled={p.state[zoneId(side, 'handHolder')].length === 0} onClick={() => p.onHolderReturn(side, 'bottom')} small />
         </div>
       )}
+      {/* ホロパワーの上：シャッフル（対戦中、相手の側には出さない） */}
+      {!concealsSide(p, side) && !p.readOnly && (() => {
+        const pw = ZONE_BY_KEY.get('power')!
+        const n = p.state[zoneId(side, 'power')].length
+        return (
+          <div onClick={(e) => e.stopPropagation()} style={{ position: 'absolute', left: pw.x, top: pw.y - 50, width: pw.w, height: 44, display: 'flex', zIndex: 15 }}>
+            <HandActionButton label="シャッフル" title="ホロパワーを、シャッフルします" disabled={n < 2} onClick={() => p.onShuffleZone(zoneId(side, 'power'))} small />
+          </div>
+        )
+      })()}
       {/* バックステージの範囲を示す印 */}
       <div style={{ position: 'absolute', left: bx, top: by, width: bw, height: 14, borderLeft: '3px solid #8fa3ad', borderRight: '3px solid #8fa3ad', borderBottom: '3px solid #8fa3ad', pointerEvents: 'none' }} />
       <span style={{ position: 'absolute', left: bx, top: by + 18, width: bw, textAlign: 'center', fontSize: 30, color: '#8fa3ad', pointerEvents: 'none' }}>バックステージ</span>
@@ -1598,6 +1610,8 @@ function Half({ side, p, style }: { side: Side; p: BoardProps; style: CSSPropert
 // 手札の左のボタン（手札の枠の左の、空いている場所に置く）
 const HAND_BTN_X = 14
 const HAND_BTN_W = 82
+const ZOOM_BTN_W = 110 // 盤面ズーム中：2つ並べて、バックステージの印（x=243）の手前に収まる幅
+const ZOOM_BTN_H = 62 // エールデッキ（下端 y=714）と手札（y=785）の間に収まる高さ
 function HandActionButton({ label, title, disabled, onClick, small = false }: { label: string; title: string; disabled: boolean; onClick: () => void; small?: boolean }) {
   return (
     <button

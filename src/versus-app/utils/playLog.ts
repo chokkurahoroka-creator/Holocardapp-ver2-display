@@ -240,7 +240,7 @@ export function diffPlayLog(prev: PlayState, next: PlayState, opts: { conceal: b
     }
 
     // デッキ・エールデッキ：並びが変わって、1枚だけ動かしたものでないとき（出入りしたカードは、除いて比べる）は、シャッフル
-    if (p.key === 'deck' || p.key === 'yellDeck') {
+    if (p.key === 'deck' || p.key === 'yellDeck' || p.key === 'power') {
       const nextIds = new Set(nc.map((c) => c.uid))
       const prevIds = new Set(pc.map((c) => c.uid))
       const a = pc.filter((c) => nextIds.has(c.uid)).map((c) => c.uid)
