@@ -2292,7 +2292,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
         <>
           <div className="fixed inset-0 z-[77]" onClick={() => setLogOpen(false)} />
           <div className="fixed left-2 right-2 z-[78]" style={{ top: 'calc(52px + env(safe-area-inset-top, 0px))' }}>
-            <div style={{ background: 'var(--hud-bg, #061217)' }} className="shadow-2xl">
+            <div style={{ background: 'var(--hud-gray)' }} className="shadow-2xl">
               <PlayLogPanel entries={playLog} onClear={clearPlayLog} className="max-h-[calc(100dvh-120px)]" />
             </div>
           </div>
@@ -2540,7 +2540,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
           {!isTouch && (
             <>
           {/* カードのプレビュー（大きな画像と、固有スキル・アーツの効果）と、選んでいるカードの操作 */}
-          <section className="hud-panel p-3">
+          <section className="hud-panel hud-panel-gray p-3">
             <h3 className="hud-font text-white text-sm font-bold mb-2">カードのプレビュー</h3>
             {preview ? <CardPreview card={preview} imageWidth={isTouch ? 150 : 210} zoomable={!isTouch} /> : <p className="text-xs text-[#9fc3ca]">{isTouch ? 'カードをタップすると、ここに大きく表示します' : 'カードをクリックすると、ここに大きく表示します'}</p>}
 
@@ -2953,7 +2953,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
         createPortal(
           <div className="fixed inset-0 z-[90] bg-black/85 flex items-start justify-center overflow-y-auto p-2" onClick={() => setDetailOpen(false)}>
             {closeIcon(() => setDetailOpen(false))}
-            <div className="hud-panel w-full max-w-xl p-3" style={{ background: 'var(--hud-bg, #061217)' }} onClick={(e) => e.stopPropagation()}>
+            <div className="hud-panel hud-panel-gray w-full max-w-xl p-3" style={{ background: 'var(--hud-gray)' }} onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center mb-2 pr-11">
                 <h3 className="hud-font text-white text-sm font-bold">カードの詳細</h3>
               </div>

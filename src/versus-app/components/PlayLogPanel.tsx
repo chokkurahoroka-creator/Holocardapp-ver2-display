@@ -79,7 +79,7 @@ function UnderThumbs({ thumbs }: { thumbs: LogThumb[] }) {
 export const PlayLogPanel = memo(function PlayLogPanel({ entries, onClear, className = '' }: { entries: PlayLogEntry[]; onClear: () => void; className?: string }) {
   const list = [...entries].reverse()
   return (
-    <section className={`hud-panel flex min-h-0 min-w-0 flex-col p-3 ${className}`} aria-label="プレイログ">
+    <section className={`hud-panel hud-panel-gray flex min-h-0 min-w-0 flex-col p-3 ${className}`} aria-label="プレイログ">
       <div className="mb-2 flex shrink-0 items-center gap-2">
         <h3 className="hud-font text-base font-bold text-white">プレイログ</h3>
         <button type="button" className="btn-secondary ml-auto !px-2.5 !py-1 text-xs" onClick={onClear} disabled={entries.length === 0}>

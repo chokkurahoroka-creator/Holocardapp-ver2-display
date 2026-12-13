@@ -111,6 +111,9 @@ const TURN_BAR_V: CSSProperties = {
   clipPath: `polygon(50% 0, 100% ${TURN_BAR_TIP}px, 100% calc(100% - ${TURN_BAR_TIP}px), 50% 100%, 0 calc(100% - ${TURN_BAR_TIP}px), 0 ${TURN_BAR_TIP}px)`,
   background: 'linear-gradient(180deg, #e6fdff, #4ce0e6 14%, rgba(76,224,230,0.55) 50%, #4ce0e6 86%, #e6fdff)',
 }
+// 相手のターンのとき、相手側の盤面の、光るバーは、赤にする
+const TURN_BAR_H_RED: CSSProperties = { ...TURN_BAR_H, background: 'linear-gradient(90deg, #ffe6e2, #ff5a4d 14%, rgba(255,90,77,0.55) 50%, #ff5a4d 86%, #ffe6e2)' }
+const TURN_BAR_V_RED: CSSProperties = { ...TURN_BAR_V, background: 'linear-gradient(180deg, #ffe6e2, #ff5a4d 14%, rgba(255,90,77,0.55) 50%, #ff5a4d 86%, #ffe6e2)' }
 const FIELD_EXT = 38 // 盤面の枠（背景・光）を、ステージの名前（Center・Collabo）の上まで広げる高さ
 export function dropAllowed(drag: PlayDrag, zone: ZoneId, state: PlayState): boolean {
   if (drag === null) return false
@@ -1547,6 +1550,10 @@ function Half({ side, p, style }: { side: Side; p: BoardProps; style: CSSPropert
   const by = backs[0]!.y + backs[0]!.h + 12
   const row = handRowLayout(p.state[zoneId(side, 'handHolder')].length)
   const active = p.turn.active === side
+  const redTheme = active && side === 'opp' // 相手のターン：相手側の盤面を、赤のテーマにする
+  const dimmed = !active && side === 'me' // 相手のターン中の、自分側の盤面は、コントラストを落として、控えめにする
+  const barH = redTheme ? TURN_BAR_H_RED : TURN_BAR_H
+  const barV = redTheme ? TURN_BAR_V_RED : TURN_BAR_V
   const handDef = ZONE_BY_KEY.get('hand')!
   const handCount = p.state[zoneId(side, 'hand')].length
   return (
@@ -1560,14 +1567,16 @@ function Half({ side, p, style }: { side: Side; p: BoardProps; style: CSSPropert
       }}
     >
       {/* 盤面の背景：ターンを進めている側は紺色、そうでない側は灰色。Center・Collabo などの名前の上まで広げる */}
-      <div aria-hidden="true" style={{ position: 'absolute', left: 0, top: -FIELD_EXT, width: HALF_W, height: HALF_H + FIELD_EXT, borderRadius: 24, background: active ? 'rgba(30,58,138,0.34)' : 'rgba(107,114,128,0.24)', transition: 'background 0.3s ease', pointerEvents: 'none' }} />
+      <div aria-hidden="true" style={{ position: 'absolute', left: 0, top: -FIELD_EXT, width: HALF_W, height: HALF_H + FIELD_EXT, borderRadius: 24, background: redTheme ? 'rgba(185,28,28,0.38)' : active ? 'rgba(30,58,138,0.34)' : dimmed ? 'rgba(107,114,128,0.12)' : 'rgba(107,114,128,0.24)', transition: 'background 0.3s ease', pointerEvents: 'none' }} />
+      {/* 相手のターン中の、自分側：全体に、暗い膜をかけて、コントラストを落とす（操作は、そのまま、できる。演出・メニューより下） */}
+      {dimmed && <div aria-hidden="true" style={{ position: 'absolute', left: 0, top: -FIELD_EXT, width: HALF_W, height: HALF_H + FIELD_EXT, borderRadius: 24, background: 'rgba(8,14,20,0.36)', zIndex: 24, pointerEvents: 'none' }} />}
       {/* ターンを進めている側の盤面は、上下左右の4辺に、光るバーを出す。カードなどの中身より下（背景の上）に置く（動かさない。常時アニメーションは、発熱・電池消費の原因になるため）。枠は、Center・Collabo などの名前の上まで広げる */}
       {active && (
         <div aria-hidden="true" style={{ position: 'absolute', left: 0, top: -FIELD_EXT, width: HALF_W, height: HALF_H + FIELD_EXT, zIndex: 0, pointerEvents: 'none' }}>
-          <div style={{ ...TURN_BAR_H, left: TURN_BAR_INSET, right: TURN_BAR_INSET, top: TURN_BAR_EDGE, height: TURN_BAR_THICK }} />
-          <div style={{ ...TURN_BAR_H, left: TURN_BAR_INSET, right: TURN_BAR_INSET, bottom: TURN_BAR_EDGE, height: TURN_BAR_THICK }} />
-          <div style={{ ...TURN_BAR_V, top: TURN_BAR_INSET, bottom: TURN_BAR_INSET, left: TURN_BAR_EDGE, width: TURN_BAR_THICK }} />
-          <div style={{ ...TURN_BAR_V, top: TURN_BAR_INSET, bottom: TURN_BAR_INSET, right: TURN_BAR_EDGE, width: TURN_BAR_THICK }} />
+          <div style={{ ...barH, left: TURN_BAR_INSET, right: TURN_BAR_INSET, top: TURN_BAR_EDGE, height: TURN_BAR_THICK }} />
+          <div style={{ ...barH, left: TURN_BAR_INSET, right: TURN_BAR_INSET, bottom: TURN_BAR_EDGE, height: TURN_BAR_THICK }} />
+          <div style={{ ...barV, top: TURN_BAR_INSET, bottom: TURN_BAR_INSET, left: TURN_BAR_EDGE, width: TURN_BAR_THICK }} />
+          <div style={{ ...barV, top: TURN_BAR_INSET, bottom: TURN_BAR_INSET, right: TURN_BAR_EDGE, width: TURN_BAR_THICK }} />
         </div>
       )}
       {ZONES.filter((z) => z.key !== 'log').map((def) => {

@@ -11,6 +11,9 @@
   --hud-coral: #ff8a5c;
   --hud-ink: #d8f3f2;
   --hud-ink-dim: #9fc3ca;
+  --hud-gray: #2b2f36;
+  --hud-gray-line: #4b5563;
+  --hud-gray-accent: #aeb7c4;
 }
 
 body {
@@ -64,6 +67,16 @@ html[data-stream-mode="on"] {
     left: 0;
     border-bottom: 1px solid var(--hud-cyan);
     border-left: 1px solid var(--hud-cyan);
+  }
+
+  /* 灰色テーマのパネル（カードのプレビュー・プレイログ）：盤面と同じ紺〜青緑の背景だと、見分けにくいため、灰色にする */
+  .hud-panel.hud-panel-gray {
+    background: var(--hud-gray);
+    border-color: var(--hud-gray-line);
+  }
+  .hud-panel.hud-panel-gray::before,
+  .hud-panel.hud-panel-gray::after {
+    border-color: var(--hud-gray-accent);
   }
 
   /* 対戦の盤面：スマホでは、角の切り抜き（clip-path）をやめる。切り抜きがあると、中の描き直しのたびに、マスク処理が入るため */
