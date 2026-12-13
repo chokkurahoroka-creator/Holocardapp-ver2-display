@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 // 音声ファイルは使わず、ブラウザの Web Audio API で、その場で作る（読み込みなし・軽量）。
 // 自分の操作も、相手の操作（盤面の変化・相手から届いた出来事）も、同じ場所から鳴らす。
 // 画面を一度クリック（タップ）するまでは、ブラウザの決まりで、音が出ない。ミュート・音量は、保存される
-// 音の準備（タップを待つ仕組み・無音の再生・AudioContext）は、音を使う画面（プレイフィールド・対戦ルーム・観戦）を開いている間だけ行う。
+// 音の準備（タップを待つ仕組み・AudioContext）は、音を使う画面（プレイフィールド・対戦ルーム・観戦）を開いている間だけ行う。
 // アプリを開いただけでは、何もしない（スマホに、メディアの再生マークが出ないようにするため）。使う画面で useSoundActive() を呼ぶ
 
 export type SoundName =
@@ -109,17 +109,15 @@ function audio(): AudioContext | null {
 // そのため、タップ・クリック・キー入力のたびに、音を出せる状態かを確かめて、まだなら、その操作の中で、許可を取る（許可が取れるまで、繰り返す）
 const GESTURES = ['touchend', 'pointerup', 'click', 'keydown'] as const
 let armed = false
-let silentTag: HTMLAudioElement | null = null
-// 1秒だけの、無音のWAV（iPhoneのマナーモードでも、音が出るようにする補助に使う）
-const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA='
 
 function unlock() {
   const c = audio()
   if (!c) return
   try {
-    // iOS 17以降：サイレントスイッチがオンでも、音を出す設定にする
+    // 他のアプリ・ブラウザの音（YouTubeのバック再生など）を止めずに、重ねて鳴らす設定にする（iOS 16.4以降）。
+    // 'playback' にすると、他の音が止まってしまうので使わない。なお、'ambient' は、iPhoneのサイレントスイッチがオンのときは、効果音も鳴らない
     const nav = navigator as Navigator & { audioSession?: { type: string } }
-    if (nav.audioSession) nav.audioSession.type = 'playback'
+    if (nav.audioSession) nav.audioSession.type = 'ambient'
   } catch {
     /* 対応していない端末は、そのまま */
   }
@@ -131,15 +129,6 @@ function unlock() {
     src.start(0)
   } catch {
     /* 鳴らせなくても、続ける */
-  }
-  if (!silentTag) {
-    try {
-      silentTag = new Audio(SILENT_WAV) // 古いiPhone：audio要素を一度鳴らすと、マナーモードでも、Web Audioの音が出る
-      silentTag.setAttribute('playsinline', '')
-      void silentTag.play().catch(() => undefined)
-    } catch {
-      /* 使えない環境は、そのまま */
-    }
   }
   void c
     .resume()
@@ -168,22 +157,12 @@ function onVisible() {
   if (document.visibilityState === 'visible' && ctx && ctx.state !== 'running') arm()
 }
 
-// 音の準備を、すべて片づける（無音の再生を止める・iPhoneの再生モードを戻す・AudioContextを閉じる）。
+// 音の準備を、すべて片づける（iPhoneの再生モードを戻す・AudioContextを閉じる）。
 // 再生マークが、画面を離れたあとも、残らないようにする
 function releaseAudio() {
   if (typeof window === 'undefined') return
   document.removeEventListener('visibilitychange', onVisible)
   disarm()
-  if (silentTag) {
-    try {
-      silentTag.pause()
-      silentTag.removeAttribute('src')
-      silentTag.load()
-    } catch {
-      /* 止められなくても、そのまま */
-    }
-    silentTag = null
-  }
   try {
     const nav = navigator as Navigator & { audioSession?: { type: string } }
     if (nav.audioSession) nav.audioSession.type = 'auto'
