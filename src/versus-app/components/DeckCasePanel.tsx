@@ -264,7 +264,7 @@ const FAN_LAYOUT: Record<1 | 2 | 3, { left: string; open: string }[]> = {
 // 直線だけで作った立体のデッキケース1個（正面＋上の面＋右の面の、箱の形）。
 // カーソルを乗せる（キーボードで選ぶ）と、少し持ち上がって、代表カードが、手前に、扇のように広がって出る（乗せる前は、見えない）。
 // onOpen が無いときは、クリックできない見本（編集画面のプレビュー・並び替え中）になる。overlay は、その上に重ねる部品
-function CaseArt({ recipe, name, updatedAt, onOpen, overlay }: { recipe: DeckRecipeX; name: string; updatedAt?: string; onOpen?: () => void; overlay?: React.ReactNode }) {
+export function CaseArt({ recipe, name, updatedAt, onOpen, overlay }: { recipe: DeckRecipeX; name: string; updatedAt?: string; onOpen?: () => void; overlay?: React.ReactNode }) {
   const colors = caseColorsOf(recipe)
   const c1 = colors[0] ?? DEFAULT_CASE_COLOR
   const cLast = colors[colors.length - 1] ?? c1

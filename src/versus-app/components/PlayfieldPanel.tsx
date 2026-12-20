@@ -10,8 +10,9 @@ import { setScaledDragImage } from '../utils/dragImage'
 import type { VersusSync } from '../versus/wire'
 import { supabase } from '../lib/supabase'
 import { useTouchDrag } from '../hooks/useTouchDrag'
-import { usePlayableDecks } from '../hooks/usePlayableDecks'
-import { compareDeckCards, type DeckCard } from '../utils/deckImage'
+import { usePlayableDecks, resolveSharedDecks, toSharedDecks, type PlayableDeck } from '../hooks/usePlayableDecks'
+import { DeckPicker } from './DeckGalleryPicker'
+import { compareDeckCards, type DeckCard, type DeckRecipe } from '../utils/deckImage'
 import {
   HALF_W,
   MAT_H,
@@ -394,6 +395,31 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   useEffect(() => {
     localStorage.setItem(ZOOM_KEY, zoom)
   }, [zoom])
+  // ホストの席：自分のデッキを、部屋の友達に見せる（友達が、使えるように）
+  const shareSeat = versus?.seat
+  const shareDecks = versus?.onShareDecks
+  useEffect(() => {
+    if (shareSeat === 'host' && shareDecks && saved.ready) shareDecks(toSharedDecks(saved.decks))
+  }, [shareSeat, shareDecks, saved.ready, saved.decks])
+  // 友達の席：ホストが見せてくれたデッキを、カード情報つきの形にする
+  const receivedDecks = versus?.seat === 'guest' ? versus.hostDecks : null
+  const receivedKey = receivedDecks ? receivedDecks.map((d) => `${d.id}@${d.u}`).join(',') : ''
+  useEffect(() => {
+    if (!receivedDecks || receivedDecks.length === 0) {
+      setHostDecks([])
+      return
+    }
+    let cancelled = false
+    void resolveSharedDecks(receivedDecks)
+      .then((list) => {
+        if (!cancelled) setHostDecks(list)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [receivedKey])
   // 盤面ズーム：お互いの手札が、半分見切れるくらいに、上下を切り取って、大きく表示する（既定：オン。この端末に記録）
   const [handZoom, setHandZoom] = useState<boolean>(() => localStorage.getItem(HANDZOOM_KEY) !== 'off')
   useEffect(() => {
@@ -402,6 +428,8 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
 
   // デッキ読み込み
   const [deckId, setDeckId] = useState('')
+  // 部屋のホストが見せてくれているデッキ（友達の席のときだけ。カード情報つきに直したもの）
+  const [hostDecks, setHostDecks] = useState<PlayableDeck[]>([])
   const [deckSideRaw, setDeckSide] = useState<Side>('me')
   const deckSide: Side = versus ? 'me' : deckSideRaw // 対戦中は、自分の側にだけ置ける
 
@@ -911,11 +939,21 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     else setState((s) => moveCard(s, selected.pc.uid, to))
   }
 
+  // ホストのデッキ（h:…）は、受け取った内容から。それ以外は、保存したデッキから
+  const loadDeck = async (id: string): Promise<DeckRecipe> => {
+    if (id.startsWith('h:')) {
+      const d = hostDecks.find((x) => x.id === id)
+      if (!d) throw new Error('ホストのデッキを、まだ受け取れていません。少し待ってから、もう一度お試しください')
+      return d.recipe
+    }
+    return saved.load(id)
+  }
+
   const handleSetupDeck = async () => {
     if (!deckId || guardYell()) return
     if (countCards(state) > 0 && !window.confirm(`${deckSide === 'me' ? '自分' : '相手'}の推し・エールデッキ・デッキを、読み込んだデッキに置き換えます。よろしいですか？`)) return
     try {
-      const recipe = await saved.load(deckId)
+      const recipe = await loadDeck(deckId)
       // 推しホロメンのライフ（cards テーブルの hp）の枚数だけ、エールデッキの上から、ライフに置く
       const life: number | undefined = recipe.oshi ? await fetchOshiLife(recipe.oshi.id) : undefined
       const yellTotal = recipe.yells.reduce((n, e) => n + e.count, 0)
@@ -938,7 +976,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   const handleDeckToHolder = async () => {
     if (!deckId || guardYell()) return
     try {
-      const recipe = await saved.load(deckId)
+      const recipe = await loadDeck(deckId)
       setState((s) => addRecipeToHolder(s, recipe))
       setDeckPanelOpen(false)
       setMessage('デッキのカードを、ホルダーに追加しました')
@@ -2025,28 +2063,10 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   }
 
   // 保存したデッキを選ぶ、セレクトボックス（デッキ読み込みの欄と、対戦の準備の画面で、共通）
-  const deckSelectEl = (
-      <select className="field flex-1 min-w-0 text-sm" value={deckId} onChange={(e) => setDeckId(e.target.value)} aria-label="読み込むデッキ">
-        <option value="">デッキを選ぶ</option>
-        {(['recipe', 'user'] as const).map((src) => {
-          const list = saved.decks.filter((d) => d.source === src)
-          if (list.length === 0) return null
-          // 2種類のデッキが、両方あるときだけ、見出しを付ける
-          const options = list.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))
-          return saved.decks.some((d) => d.source !== src) ? (
-            <optgroup key={src} label={src === 'recipe' ? 'デッキレシピ' : 'マイデッキ'}>
-              {options}
-            </optgroup>
-          ) : (
-            options
-          )
-        })}
-      </select>
-  )
+  // 押すと、デッキケースのギャラリーが開く（追加順・更新順・推し色順で並べ替えられる）。自分のデッキのほかに、部屋のホストのデッキも選べる
+  const deckSelectEl = <DeckPicker decks={saved.decks} hostDecks={hostDecks} hostName={versus?.seat === 'guest' ? versus.oppName : undefined} value={deckId} onChange={setDeckId} />
+  const noDecks = saved.decks.length === 0 && hostDecks.length === 0
+  const noDecksText = versus?.seat === 'guest' ? '選べるデッキがありません。ホストがログインしていれば、ホストのデッキが、ここに出ます（ログインして、自分のデッキを作ってもOKです）' : '読み込めるデッキがありません。ログインして、デッキを作ってから、ここで読み込めます'
 
   // 保存したデッキの読み込み（PCは右の列、スマホは、上の「デッキ選択」ボタンから開く）
   const deckSetupUi = (
@@ -2054,8 +2074,8 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
         <h3 className="hud-font text-white text-sm font-bold mb-2">保存したデッキを読み込む</h3>
         {!saved.ready ? (
           <p className="text-xs text-[#9fc3ca]">デッキを読み込んでいます…</p>
-        ) : saved.decks.length === 0 ? (
-          <p className="text-xs text-[#9fc3ca]">読み込めるデッキがありません。ログインして、デッキを作ってから、ここで読み込めます（アカウントのデッキだけが、出ます）</p>
+        ) : noDecks ? (
+          <p className="text-xs text-[#9fc3ca]">{noDecksText}</p>
         ) : (
           <>
             <div className="flex gap-1.5 mb-2">
@@ -2259,7 +2279,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
           onLeave={versus.onLeave}
           prep={prep}
           oppName={oppDisplayName}
-          deckSelect={saved.decks.length === 0 ? <p className="text-xs text-[#ffcf8a]">読み込めるデッキがありません。ログインして、デッキを作ってから、ここで読み込めます</p> : deckSelectEl}
+          deckSelect={noDecks ? <p className="text-xs text-[#ffcf8a]">{noDecksText}</p> : deckSelectEl}
           deckListReady={saved.ready}
           canSetDeck={!!deckId}
           deckPlaced={prepDeckPlaced}

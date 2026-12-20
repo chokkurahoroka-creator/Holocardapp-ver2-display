@@ -72,6 +72,9 @@ export default function VersusApp() {
       peerOnline: v.peerOnline,
       waiting: room.seat === 'host' && !room.guestName,
       onLeave: () => void v.leave(),
+      seat: room.seat,
+      hostDecks: v.hostDecks,
+      onShareDecks: v.shareDecks,
     }
     return (
       <>

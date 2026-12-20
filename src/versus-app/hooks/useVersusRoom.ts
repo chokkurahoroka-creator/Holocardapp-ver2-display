@@ -4,6 +4,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { emptyState, initialTurn, normalizePrep, swapPrep, swapTurn, type PlayState, type PrepState, type TurnState } from '../utils/playfield'
 import type { DeckCard } from '../utils/deckImage'
+import { normalizeSharedDecks, type SharedDeck } from './usePlayableDecks'
 import { emptyWire, fromWire, mergeDocs, prepFromWire, swapSides, swapSkillKeys, swapZoneId, toWire, turnFromWire, wireCardIds, type RemoteEvent, type RemoteEventInput, type WireDoc } from '../versus/wire'
 
 const COLUMNS = 'id, set_code, type, slot, card_name, card_type, attribute, stage, rarity, card_number, image_url'
@@ -55,6 +56,7 @@ export function useVersusRoom() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [hostDecks, setHostDecks] = useState<SharedDeck[]>([]) // ホストが見せてくれているデッキ（友達の席だけ）
 
   const roomRef = useRef<VersusRoom | null>(null)
   const stateRef = useRef<PlayState>(state)
@@ -67,6 +69,9 @@ export function useVersusRoom() {
   const inFlight = useRef(false)
   const pending = useRef(false)
   const eventSeq = useRef(0)
+  const sharedRef = useRef<SharedDeck[]>([]) // ホストの席：友達に見せるデッキ
+  const hostSeenRef = useRef(false) // 友達の席：ホストがいることを、前に確認したか
+  const guestSeenRef = useRef(false) // ホストの席：友達がいることを、前に確認したか
 
   // ---- カード情報の補完 ----
   const ensureCards = useCallback(async (ids: number[]) => {
@@ -187,6 +192,19 @@ export function useVersusRoom() {
     [flush]
   )
 
+  // ---- ホストのデッキを、友達に見せる（部屋の通信で、やり取りする。データベースの設定は、変えない） ----
+  const sendDecks = useCallback(() => {
+    void channelRef.current?.send({ type: 'broadcast', event: 'hd-list', payload: { decks: sharedRef.current } })
+  }, [])
+
+  const shareDecks = useCallback(
+    (decks: SharedDeck[]) => {
+      sharedRef.current = decks
+      if (roomRef.current?.seat === 'host') sendDecks() // 更新したら、すぐ送り直す（友達が、まだいなくても、害はない）
+    },
+    [sendDecks]
+  )
+
   const emit = useCallback((ev: RemoteEventInput) => {
     void channelRef.current?.send({ type: 'broadcast', event: 'ev', payload: ev })
   }, [])
@@ -210,6 +228,8 @@ export function useVersusRoom() {
       channelRef.current = null
     }
     setPeerOnline(false)
+    hostSeenRef.current = false
+    guestSeenRef.current = false
   }, [])
 
   const subscribe = useCallback(
@@ -228,18 +248,34 @@ export function useVersusRoom() {
       })
       ch.on('presence', { event: 'sync' }, () => {
         const other = r.seat === 'host' ? 'guest' : 'host'
-        setPeerOnline((ch.presenceState()[other] ?? []).length > 0)
+        const here = (ch.presenceState()[other] ?? []).length > 0
+        setPeerOnline(here)
+        // 相手が入ってきた（いなかったのが、いるようになった）ときだけ、デッキのやり取りを始める
+        if (r.seat === 'guest') {
+          if (here && !hostSeenRef.current) void ch.send({ type: 'broadcast', event: 'hd-req', payload: {} })
+          hostSeenRef.current = here
+        } else {
+          if (here && !guestSeenRef.current) sendDecks()
+          guestSeenRef.current = here
+        }
+      })
+      ch.on('broadcast', { event: 'hd-req' }, () => {
+        if (r.seat === 'host') sendDecks()
+      })
+      ch.on('broadcast', { event: 'hd-list' }, ({ payload }) => {
+        if (r.seat === 'guest') setHostDecks(normalizeSharedDecks((payload as { decks?: unknown } | null)?.decks))
       })
       ch.on('broadcast', { event: 'ev' }, ({ payload }) => handleRemote(payload as RemoteEventInput))
       ch.subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           void ch.track({ seat: r.seat })
           void refetch() // 切断中に、見逃した更新を取り戻す
+          if (r.seat === 'guest') void ch.send({ type: 'broadcast', event: 'hd-req', payload: {} }) // ホストが、すでにいるときの分
         }
       })
       channelRef.current = ch
     },
-    [applyRow, closeChannel, handleRemote, refetch]
+    [applyRow, closeChannel, handleRemote, refetch, sendDecks]
   )
 
   // 画面に戻ってきたときも、最新の盤面に取り直す（スマホで、別のアプリへ行ったあとなど）
@@ -328,6 +364,7 @@ export function useVersusRoom() {
     setSkillUsed({})
     setTurn(initialTurn())
     setPrep(null)
+    setHostDecks([])
     prepRef.current = null
     pending.current = false
     try {
@@ -347,5 +384,5 @@ export function useVersusRoom() {
     }
   }
 
-  return { room, state, skillUsed, turn, prep, peerOnline, lastEvent, error, notice, busy, create, join, leave, push, emit, lastCode, clearNotice: () => setNotice(''), clearError: () => setError('') }
+  return { room, state, skillUsed, turn, prep, peerOnline, lastEvent, error, notice, busy, create, join, leave, push, emit, hostDecks, shareDecks, lastCode, clearNotice: () => setNotice(''), clearError: () => setError('') }
 }

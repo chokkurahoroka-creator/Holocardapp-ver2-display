@@ -1,5 +1,6 @@
 // このファイルは、管理画面（horoka-admin）から、同期したコピーです。直接は、直さないでください（node scripts/sync-versus.mjs で、上書きされます）。直すときは、管理画面側のファイルを直して、同期してください。
 import type { DeckCard } from '../utils/deckImage'
+import type { SharedDeck } from '../hooks/usePlayableDecks'
 import { emptyState, initialPrep, initialTurn, mergePrep, normalizePrep, normalizeTurn, swapPrep, swapTurn, type PlayCard, type PlayState, type PrepState, type Side, type TurnState, type ZoneId } from '../utils/playfield'
 
 // ===== 対戦ルームで、盤面をやり取りするための形 =====
@@ -121,4 +122,7 @@ export type VersusSync = {
   peerOnline: boolean
   waiting: boolean // 相手が、まだ入室していない
   onLeave: () => void
+  seat: 'host' | 'guest' // 自分の席
+  hostDecks: SharedDeck[] // 部屋のホストが、見せてくれているデッキ（友達の席のときだけ、中身がある）
+  onShareDecks: (decks: SharedDeck[]) => void // ホストの席：自分のデッキを、友達に見せる
 }

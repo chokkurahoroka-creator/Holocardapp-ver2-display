@@ -26,6 +26,7 @@ const FILES = [
   'components/CardPreview.tsx',
   'components/DamageCounterStrip.tsx',
   'components/DeckCasePanel.tsx',
+  'components/DeckGalleryPicker.tsx',
   'components/DeckPackGraph.tsx',
   'components/DeckMenu.tsx',
   'components/DrawStepOverlay.tsx',
