@@ -64,3 +64,18 @@ export async function searchDeckCards(opts: DeckSearchOptions): Promise<DeckSear
   const note = opts.inSkills ? '固有スキル・アーツの検索には、cards_list_view.sql の実行が必要です（今回は、カード名とタグだけを検索しました）' : ''
   return { cards: (fallback.data ?? []) as DeckCard[], note }
 }
+
+// カードIDから、カードの情報を取る（ブックマークの表示に使う）。渡したIDの順に返す。見つからないカード（削除済み）は、飛ばす
+const idMemo = new Map<number, DeckCard>()
+
+export async function fetchCardsByIds(ids: number[]): Promise<DeckCard[]> {
+  const missing = ids.filter((id) => !idMemo.has(id))
+  for (let i = 0; i < missing.length; i += 100) {
+    const chunk = missing.slice(i, i + 100)
+    let res = await supabase.from('cards_list').select(COLUMNS).in('id', chunk)
+    if (res.error) res = await supabase.from('cards').select(COLUMNS).in('id', chunk) // 一覧用のビューが無い環境
+    if (res.error) throw res.error
+    for (const c of (res.data ?? []) as unknown as DeckCard[]) idMemo.set(c.id, c)
+  }
+  return ids.map((id) => idMemo.get(id)).filter((c): c is DeckCard => !!c)
+}

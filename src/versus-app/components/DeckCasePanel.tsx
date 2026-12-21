@@ -6,6 +6,8 @@ import { searchDeckCards, DECK_SEARCH_LIMIT } from '../hooks/useDeckCards'
 import { useSetsAdmin, setLabel } from '../hooks/useSetsAdmin'
 import { fetchDecklog, parseDeckCode, resolveDecklog } from '../utils/decklog'
 import { DeckPackGraph } from './DeckPackGraph'
+import { SearchTabs, BookmarkMark, BookmarkList, type SearchTab } from './DeckBookmarks'
+import { useCardBookmarks } from '../hooks/useCardBookmarks'
 import { insertByBasicOrder, orderedMain, type DeckCard, type DeckEntry } from '../utils/deckImage'
 import type { RoleInfo } from '../utils/roles'
 import { YELL_COLORS, YELL_COLOR_HEX } from '../types/artsSkills'
@@ -488,6 +490,10 @@ function DeckEditor({ id, initial, focusImport, limitText, canSaveNew, onSave, o
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState('')
 
+  // ブックマーク：よくデッキに入れるカードを、覚えておく（「カードを探す」の右隣のタブ）
+  const [searchTab, setSearchTab] = useState<SearchTab>('search')
+  const bookmarks = useCardBookmarks()
+
   const dirty = JSON.stringify(recipe) !== initialJson
   const isEmpty = !recipe.oshi && recipe.main.length === 0 && recipe.yells.length === 0
   const mainTotal = total(recipe.main)
@@ -523,6 +529,24 @@ function DeckEditor({ id, initial, focusImport, limitText, canSaveNew, onSave, o
       window.clearTimeout(timer)
     }
   }, [hasFilter, query, setCodeFilter, kind])
+
+  // カード1枚のタイル（検索結果と、ブックマークで、共通）。クリックで、デッキに入る。右下のしおりで、ブックマークの出し入れ
+  const renderTile = (c: DeckCard) => {
+              const n = countInDeck.get(c.id) ?? 0
+              return (
+                <button key={c.id} type="button" onClick={() => addCard(c)} title={`${c.set_code} ${c.card_name}（${c.type}）`} className="relative rounded-md border border-transparent p-0.5 text-left outline-none hover:border-[#4ce0e6] focus:border-[#4ce0e6]">
+                  <div className="relative">
+<Thumb card={c} width={78} />
+                    <BookmarkMark on={bookmarks.has(c.id)} onToggle={() => bookmarks.toggle(c.id)} />
+                  </div>
+                  <div className="mt-0.5 line-clamp-2 break-all text-[10px] leading-tight text-[#d7eef2]">{c.card_name}</div>
+                  <div className="hud-mono text-[9px] text-[#9fc3ca]">
+                    {c.set_code} {c.type}
+                  </div>
+                  {n > 0 && <span className="hud-mono absolute right-1 top-1 rounded bg-[#4ce0e6] px-1.5 py-0.5 text-[10px] font-bold text-[#04232a]">×{n}</span>}
+                </button>
+              )
+  }
 
   const countInDeck = useMemo(() => {
     const m = new Map<number, number>()
@@ -682,7 +706,11 @@ function DeckEditor({ id, initial, focusImport, limitText, canSaveNew, onSave, o
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         {/* カードを探す */}
         <section className="min-w-0">
-          <h4 className="hud-font mb-2 text-sm font-bold text-white">カードを探す</h4>
+          <SearchTabs tab={searchTab} onTab={setSearchTab} count={bookmarks.ids.length} />
+          {searchTab === 'bookmark' ? (
+            <BookmarkList ids={bookmarks.ids} note={bookmarks.limitNote} renderTile={renderTile} maxHeight={480} />
+          ) : (
+            <>
           <input
             type="search"
             value={query}
@@ -717,20 +745,10 @@ function DeckEditor({ id, initial, focusImport, limitText, canSaveNew, onSave, o
             </p>
           )}
           <div className="grid max-h-[480px] gap-2 overflow-y-auto pr-1" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))' }}>
-            {results.map((c) => {
-              const n = countInDeck.get(c.id) ?? 0
-              return (
-                <button key={c.id} type="button" onClick={() => addCard(c)} title={`${c.set_code} ${c.card_name}（${c.type}）`} className="relative rounded-md border border-transparent p-0.5 text-left outline-none hover:border-[#4ce0e6] focus:border-[#4ce0e6]">
-                  <Thumb card={c} width={78} />
-                  <div className="mt-0.5 line-clamp-2 break-all text-[10px] leading-tight text-[#d7eef2]">{c.card_name}</div>
-                  <div className="hud-mono text-[9px] text-[#9fc3ca]">
-                    {c.set_code} {c.type}
-                  </div>
-                  {n > 0 && <span className="hud-mono absolute right-1 top-1 rounded bg-[#4ce0e6] px-1.5 py-0.5 text-[10px] font-bold text-[#04232a]">×{n}</span>}
-                </button>
-              )
-            })}
+            {results.map((c) => renderTile(c))}
           </div>
+            </>
+          )}
         </section>
 
         {/* デッキの内容 */}
