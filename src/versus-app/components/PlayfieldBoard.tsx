@@ -20,7 +20,7 @@ export type DragItem = NonNullable<PlayDrag>
 export type PickState = { zones: ZoneId[]; color: string; weak?: ZoneId[] } // weak：光らないが、クリックはできる枠（エールが足りないアーツを、確認のうえで使うホロメン）
 
 // アニメーション。shuffle: そのゾーンのカードをシャッフルする動き／down: ダメージで倒されたホロメンが、アーカイブへ飛んでいく動き
-export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'life'; zone: ZoneId; amount: number } | { kind: 'stage'; zone: ZoneId; title: string } | { kind: 'debut'; zone: ZoneId; card: DeckCard } | { kind: 'supportOn'; zone: ZoneId; card: DeckCard } | { kind: 'heal'; zone: ZoneId; amount: number } | { kind: 'power'; zone: ZoneId; amount: number } | { kind: 'draw'; side: Side; count: number } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // supportOn：ホロメンにサポートをつけた（そのホロメンのカードの上で、サポートが、表裏に回転して発動する）／ heal：回復／power：パワーアップ（その枠に、緑／金色の光と数字が浮かぶ）／ draw：デッキから手札へ、カードが飛ぶ（枚数分。裏向きのまま）／ debut：手札などから、空いている枠に、ホロメンが出た（上から降りてきて、着地する。盤面の変化から、それぞれの画面で出す）／ stage：推しステージスキルの発動（推しのカードの枠に、金色の光とリングが広がる。盤面の変化から、それぞれの画面で出す）／ life：ライフが減った（その枠が、赤く光って揺れ、割れたハートと「LIFE −n」が出る。盤面の変化から、それぞれの画面で出す）／ swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
+export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'yell'; zone: ZoneId; cards: DeckCard[] } | { kind: 'swap'; from: ZoneId; to: ZoneId; card: DeckCard } | { kind: 'life'; zone: ZoneId; amount: number } | { kind: 'stage'; zone: ZoneId; title: string } | { kind: 'skill'; zone: ZoneId; title: string; skillType: string } | { kind: 'debut'; zone: ZoneId; card: DeckCard } | { kind: 'supportOn'; zone: ZoneId; card: DeckCard } | { kind: 'heal'; zone: ZoneId; amount: number } | { kind: 'power'; zone: ZoneId; amount: number } | { kind: 'draw'; side: Side; count: number } | { kind: 'bloom'; zone: ZoneId; stage: BloomStage; label: string } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'hit'; zone: ZoneId; amount: number } // supportOn：ホロメンにサポートをつけた（そのホロメンのカードの上で、サポートが、表裏に回転して発動する）／ heal：回復／power：パワーアップ（その枠に、緑／金色の光と数字が浮かぶ）／ draw：デッキから手札へ、カードが飛ぶ（枚数分。裏向きのまま）／ debut：手札などから、空いている枠に、ホロメンが出た（上から降りてきて、着地する。盤面の変化から、それぞれの画面で出す）／ stage：推しステージスキルの発動（推しのカードの枠に、金色の光とリングが広がる。盤面の変化から、それぞれの画面で出す）／ life：ライフが減った（その枠が、赤く光って揺れ、割れたハートと「LIFE −n」が出る。盤面の変化から、それぞれの画面で出す）／ swap：ホロメンの場所が入れかわった（元の枠から、新しい枠へ、滑って動く。盤面の変化から、それぞれの画面で出す）／ yell：エールが、ホロメンについた枠の、演出（盤面の変化から、それぞれの画面で出す）／ down の amount：ダウンさせたダメージ（アニメーションに、数字を出す）／ attack：アーツの攻撃（矢印とダメージが、攻撃する枠から、相手の枠へ飛ぶ。相手の画面にも送る）／hit：ダメージを受けた枠の、演出（盤面の変化から、それぞれの画面で出す）／ bloom：ブルームした枠の、演出（相手の画面へは送らない。それぞれの画面で、盤面の変化から出す） // fly：カードが、1枚、別のゾーンへ飛んでいく（ホロパワーのアーカイブなど）
 export type PlayFx = PlayFxInput & { id: number }
 
 const FX_CSS = `
@@ -92,6 +92,8 @@ const BLOOM_STYLE: Record<BloomStage, { main: string; glow: string; sparks: numb
 export type DropPos = 'top' | 'bottom'
 
 // 推しホロメンカードの固有スキル（推しスキル／SP推しスキル）。カードの登録内容から作る
+// 盤面のホロメンの固有スキル（ブルームエフェクト・コラボエフェクト・ギフト・エクストラ）。カードの上部に、チップで出す
+export type SkillChip = { skillType: string; title: string }
 export type OshiSkill = { which: 'oshi' | 'sp' | 'stage'; title: string; powerCost: string } // stage＝推しステージスキル（カードの右上のアイコンで、使ったかを示す）
 
 // そのゾーンに、ドラッグ中のものを置けるか。ダメージカウンターは、ホロメンのいる枠（推しを除く）にだけ置ける
@@ -114,6 +116,15 @@ const TURN_BAR_V: CSSProperties = {
 // 相手のターンのとき、相手側の盤面の、光るバーは、赤にする
 const TURN_BAR_H_RED: CSSProperties = { ...TURN_BAR_H, background: 'linear-gradient(90deg, #ffe6e2, #ff5a4d 14%, rgba(255,90,77,0.55) 50%, #ff5a4d 86%, #ffe6e2)' }
 const TURN_BAR_V_RED: CSSProperties = { ...TURN_BAR_V, background: 'linear-gradient(180deg, #ffe6e2, #ff5a4d 14%, rgba(255,90,77,0.55) 50%, #ff5a4d 86%, #ffe6e2)' }
+const TURN_GUTTER = 44 // 観戦：「TURN PLAYER」を出す、盤面の左右の余白（画面のピクセル）
+// 固有スキルの種類ごとの、チップの色
+function skillChipColor(type: string): { bg: string; fg: string } {
+  if (type.includes('ブルーム')) return { bg: '#fbbf24', fg: '#3b2300' }
+  if (type.includes('コラボ')) return { bg: '#fb923c', fg: '#3a1500' }
+  if (type.includes('ギフト')) return { bg: '#f472b6', fg: '#3a0620' }
+  if (type.includes('エクストラ')) return { bg: '#a78bfa', fg: '#1d0a45' }
+  return { bg: '#7dd3fc', fg: '#03202e' }
+}
 const FIELD_EXT = 38 // 盤面の枠（背景・光）を、ステージの名前（Center・Collabo）の上まで広げる高さ
 export function dropAllowed(drag: PlayDrag, zone: ZoneId, state: PlayState): boolean {
   if (drag === null) return false
@@ -171,6 +182,10 @@ export type BoardProps = {
   readOnly?: boolean // 見るだけ（管理画面の観戦）。ターンのボタンも、手札の操作ボタンも、押せない
   pick: PickState | null // 枠を選ばせているとき
   onPickZone: (zone: ZoneId) => void // 光っている枠を、クリック（タップ）したとき
+  cardSkills?: Record<number, SkillChip[]> // カードID → 固有スキル（ステージのホロメンの上部に、チップで出す）
+  onSkillChip?: (zone: ZoneId, skill: SkillChip) => void // 固有スキルのチップを押したとき（発動の演出・効果音・ログ）。なければ、チップは、見るだけ
+  hideTurnPlayer?: boolean // 観戦：ターンのプレイヤーの側に出す「TURN PLAYER」の表示を、隠す（対戦の準備中など）
+  spectateTheme?: boolean // 観戦：ターンのプレイヤーの側は、フィールド・カード枠を青、反対の側を、灰色にする（赤のテーマ・暗い膜は使わない）
   zoomHands?: boolean // 盤面ズーム：お互いの手札が、半分見切れるくらいに、上下を切り取って、大きく表示する
 }
 
@@ -271,7 +286,7 @@ function CardView({ pc, w, h, selected, draggable, fit, style, p, onClickOverrid
   const item: DragItem = dragItem ?? { kind: 'card', uid: pc.uid }
   return (
     <div
-      draggable={draggable && !touch}
+      draggable={draggable && !touch && !p.readOnly}
       data-pf-zone={dropZone?.zone}
       data-pf-index={dropZone?.index}
       onDragStart={(e) => {
@@ -636,6 +651,8 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
   const glowing = !!p.pick && p.pick.zones.includes(id) // 選んでもらう枠（光らせて、クリックで選べる）
   const picking = glowing || (!!p.pick && !!p.pick.weak?.includes(id)) // 光らせないが、クリックで選べる枠もある
   const pickColor = p.pick?.color ?? '#ffd76a'
+  // 観戦：ターンのプレイヤーの側の枠は、青。反対の側は、灰色
+  const frameColor = p.spectateTheme ? (p.turn.active === side ? '#4f9dff' : '#8b929c') : def.color
   const isDeck = def.key === 'deck'
   const top = cards[cards.length - 1]
   const w = def.w
@@ -674,6 +691,9 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
       const supStep = sups.length <= 1 ? 0 : Math.min(supCardW + 3, (h - 6 - supCardW) / (sups.length - 1)) // 重ねるたびに、下へずらす（枠の高さに収まらないときは、重ねて詰める）
       const openCard = sups.find((sp) => sp.uid === openSup)
       const popupOnLeft = def.x + def.w + supStripT + 10 + 205 > HALF_W // 右に入らない枠は、カードの左側に出す
+      // 固有スキルのチップ：ステージのホロメン（いちばん上のカード）の固有スキル。押せるのは、自分の側（観戦・読み取り専用・相手の側は、見るだけ）
+      const chips = counterZone && parts.top && !parts.top.faceDown ? (p.cardSkills?.[parts.top.card.id] ?? []) : []
+      const chipsLive = !!p.onSkillChip && !p.readOnly && p.concealSide !== side
       const yellSize = p.touchMode ? 58 : 36 // スマホは、盤面が小さく縮むので、エールのチップを大きくする
       const yellStep = parts.yells.length <= 1 ? 0 : Math.min(yellSize + 3, (w - 16 - yellSize) / (parts.yells.length - 1))
       return (
@@ -690,9 +710,34 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
             dragItem={{ kind: 'unit', zone: id }} // 中身ごと動かす（ブルーム・サポート・エールも連動）
             style={{ position: 'absolute', left: 0, top: 0 }}
           />
-          {/* 上の段：左にブルーム、右にHP（残り/最大）。その下に、ダメージ（D）・パワーアップ（P）の合計 */}
+          {/* 固有スキルのチップ（カードの最上部）：押すと、発動の演出・効果音・ログ。相手の側・観戦では、見るだけ */}
+          {chips.length > 0 && (
+            <div style={{ position: 'absolute', left: 8, right: 8, top: 8, zIndex: 19, display: 'flex', flexWrap: 'nowrap', gap: 4, pointerEvents: 'none' }}>
+              {chips.map((sk, i) => {
+                const c = skillChipColor(sk.skillType)
+                const label = sk.title || sk.skillType
+                return (
+                  <button
+                    key={`${sk.skillType}:${i}`}
+                    type="button"
+                    disabled={!chipsLive}
+                    title={`${sk.skillType}${sk.title ? `：${sk.title}` : ''}${chipsLive ? '（押すと発動）' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      p.onSkillChip?.(id, sk)
+                    }}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    style={{ minWidth: 0, flex: '0 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '2px 10px', borderRadius: 8, border: '2px solid rgba(0,0,0,0.55)', background: c.bg, color: c.fg, fontWeight: 800, fontSize: 21, lineHeight: 1.25, cursor: chipsLive ? 'pointer' : 'default', pointerEvents: chipsLive ? 'auto' : 'none', boxShadow: '0 2px 5px rgba(0,0,0,0.5)' }}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          {/* 上の段：左にブルーム、右にHP（残り/最大）。その下に、ダメージ（D）・パワーアップ（P）の合計（固有スキルのチップがあるときは、その下） */}
           {hasInfo && (
-            <div style={{ position: 'absolute', left: 8, right: 8, top: 8, zIndex: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 4, pointerEvents: 'none' }}>
+            <div style={{ position: 'absolute', left: 8, right: 8, top: chips.length > 0 ? 50 : 8, zIndex: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 4, pointerEvents: 'none' }}>
               {blooms > 0 && <span style={pill('var(--hud-cyan)', '#04232a', 21)}>Bloom×{blooms}</span>}
               {remain !== null && (
                 <span title="HP（残り／最大）" style={{ ...pill(dmgTotal > 0 ? '#b91c1c' : 'rgba(10,15,30,0.92)', '#fff', 22), marginLeft: 'auto', border: '2px solid rgba(255,255,255,0.85)' }}>
@@ -971,7 +1016,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
   const hitFx = p.fx.find((f) => f.kind === 'hit' && f.zone === id)
   const yellFx = p.fx.find((f) => f.kind === 'yell' && f.zone === id)
   const lifeFx = p.fx.find((f) => f.kind === 'life' && f.zone === id)
-  const stageFx = p.fx.find((f) => f.kind === 'stage' && f.zone === id)
+  const stageFx = p.fx.find((f) => (f.kind === 'stage' || f.kind === 'skill') && f.zone === id) // 推しステージスキル／固有スキルのチップの、発動演出
   const healFx = p.fx.find((f) => f.kind === 'heal' && f.zone === id)
   const supFx = p.fx.find((f) => f.kind === 'supportOn' && f.zone === id)
   const powerFx = p.fx.find((f) => f.kind === 'power' && f.zone === id)
@@ -1041,8 +1086,8 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           // ターンではないプレイヤーの、デッキ・エールデッキ・ホルダーは、灰色にする
           filter: grayedOut ? 'grayscale(1) brightness(0.72)' : undefined,
           boxSizing: 'border-box',
-          border: `3px solid ${def.color}`,
-          background: `${def.color}2e`,
+          border: `3px solid ${frameColor}`,
+          background: `${frameColor}2e`,
           borderRadius: 12,
           boxShadow: over ? '0 0 0 6px var(--hud-cyan), 0 0 24px var(--hud-cyan)' : glowing ? `0 0 0 4px ${pickColor}, 0 0 34px ${pickColor}` : 'none',
           // 移動先を選んでいるあいだは、全部のゾーンを、黄色い点線で示す
@@ -1061,7 +1106,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
               zIndex: 20,
               fontWeight: 800,
               fontSize: cards.length ? 24 : def.kind === 'hand' ? 44 : 32,
-              color: def.color,
+              color: frameColor,
               textShadow: '0 1px 3px rgba(0,0,0,0.9)',
               pointerEvents: 'none',
               lineHeight: 1.1,
@@ -1209,7 +1254,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           </div>
         )}
         {/* 推しステージスキルの発動演出：推しのカードの枠に、金色のリング・光の筋・文字が広がる */}
-        {stageFx && stageFx.kind === 'stage' && (
+        {stageFx && (stageFx.kind === 'stage' || stageFx.kind === 'skill') && (
           <div key={stageFx.id} className="pf-fx" style={{ position: 'absolute', inset: 0, zIndex: 43, pointerEvents: 'none' }}>
             <div style={{ position: 'absolute', inset: 0, borderRadius: 12, border: '6px solid #ffd76a', boxShadow: '0 0 30px #ffd76a, inset 0 0 30px rgba(255,215,106,0.6)', opacity: 0, animation: 'pf-stage-ring 0.9s ease-out forwards' }} />
             <div style={{ position: 'absolute', inset: 0, borderRadius: 12, border: '4px solid #fff', opacity: 0, animation: 'pf-stage-ring 0.9s 0.15s ease-out forwards' }} />
@@ -1217,7 +1262,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
               <span key={i} style={{ position: 'absolute', left: '50%', top: '50%', width: 6, height: '70%', marginLeft: -3, transformOrigin: '50% 0', background: 'linear-gradient(180deg, #fff7ae, rgba(255,215,106,0))', borderRadius: 3, '--r': `${i * 30}deg`, animation: `pf-stage-beam 0.9s ${i % 2 ? 0.05 : 0}s ease-out forwards`, opacity: 0 } as CSSProperties} />
             ))}
             <div style={{ position: 'absolute', left: 0, right: 0, top: '38%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, transform: side === 'opp' ? 'rotate(180deg)' : undefined, animation: 'pf-stage-text 1.5s ease-out forwards', opacity: 0 }}>
-              <span style={{ fontSize: Math.min(34, Math.round(def.w * 0.16)), fontWeight: 900, color: '#fff', WebkitTextStroke: '2px #b45309', letterSpacing: 2, textShadow: '0 0 14px #ffd76a, 0 3px 6px rgba(0,0,0,0.9)', whiteSpace: 'nowrap' }}>STAGE SKILL</span>
+              <span style={{ fontSize: Math.min(34, Math.round(def.w * 0.16)), fontWeight: 900, color: '#fff', WebkitTextStroke: '2px #b45309', letterSpacing: 2, textShadow: '0 0 14px #ffd76a, 0 3px 6px rgba(0,0,0,0.9)', whiteSpace: 'nowrap' }}>{stageFx.kind === 'skill' ? (stageFx.skillType && stageFx.skillType !== 'ー' ? stageFx.skillType : 'SKILL') : 'STAGE SKILL'}</span>
               {stageFx.title && <span style={{ maxWidth: def.w - 16, fontSize: Math.min(22, Math.round(def.w * 0.1)), fontWeight: 800, color: '#fff', textShadow: '0 2px 6px rgba(0,0,0,0.95)', textAlign: 'center', lineHeight: 1.15 }}>{stageFx.title}</span>}
             </div>
           </div>
@@ -1436,7 +1481,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
       {halves && over && zoneRef.current && <DeckReturnHelper rect={zoneRef.current.getBoundingClientRect()} active={p.overPos} yell={def.key === 'yellDeck'} />}
       {def.labelBelow && (
         // 名前は、カードの上に、小さく出す（相手側は、盤面ごと反対向きになる）
-        <span style={{ position: 'absolute', left: def.x, top: def.y - 32, width: def.w, textAlign: 'center', fontWeight: 800, fontSize: 26, lineHeight: 1.1, color: def.color, textShadow: '0 1px 3px rgba(0,0,0,0.9)', pointerEvents: 'none' }}>
+        <span style={{ position: 'absolute', left: def.x, top: def.y - 32, width: def.w, textAlign: 'center', fontWeight: 800, fontSize: 26, lineHeight: 1.1, color: p.spectateTheme ? (p.turn.active === side ? '#4f9dff' : '#8b929c') : def.color, textShadow: '0 1px 3px rgba(0,0,0,0.9)', pointerEvents: 'none' }}>
           {def.key === 'collab' ? 'Collabo' : def.key === 'center' ? 'Center' : 'Oshi'}
         </span>
       )}
@@ -1550,8 +1595,8 @@ function Half({ side, p, style }: { side: Side; p: BoardProps; style: CSSPropert
   const by = backs[0]!.y + backs[0]!.h + 12
   const row = handRowLayout(p.state[zoneId(side, 'handHolder')].length)
   const active = p.turn.active === side
-  const redTheme = active && side === 'opp' // 相手のターン：相手側の盤面を、赤のテーマにする
-  const dimmed = !active && side === 'me' // 相手のターン中の、自分側の盤面は、コントラストを落として、控えめにする
+  const redTheme = !p.spectateTheme && active && side === 'opp' // 相手のターン：相手側の盤面を、赤のテーマにする（観戦では、使わない）
+  const dimmed = !p.spectateTheme && !active && side === 'me' // 相手のターン中の、自分側の盤面は、コントラストを落として、控えめにする
   const barH = redTheme ? TURN_BAR_H_RED : TURN_BAR_H
   const barV = redTheme ? TURN_BAR_V_RED : TURN_BAR_V
   const handDef = ZONE_BY_KEY.get('hand')!
@@ -1841,7 +1886,9 @@ function PlayfieldBoardImpl(props: BoardProps) {
   // 盤面ズーム：上下を、手札の半分の高さで切り取って、見える高さを小さくする（そのぶん、大きく表示できる）
   const crop = props.zoomHands ? ZOOM_CROP : 0
   const visH = MAT_H - 2 * crop
-  const byWidth = wrapW / HALF_W
+  // 観戦：盤面の左右に、「TURN PLAYER」を出す余白を、あける
+  const gutter = props.spectateTheme ? TURN_GUTTER : 0
+  const byWidth = Math.max(100, wrapW - gutter * 2) / HALF_W
   const byHeight = props.maxHeight ? props.maxHeight / visH : Number.POSITIVE_INFINITY
   const scale = Math.max(0.15, Math.min(byWidth, byHeight))
 
@@ -1850,6 +1897,16 @@ function PlayfieldBoardImpl(props: BoardProps) {
       <style>{FX_CSS}</style>
       {/* 上下だけ切り取る（左右は、メニューなどが、はみ出せるように、切らない） */}
       <div style={{ position: 'relative', width: HALF_W * scale, height: visH * scale, margin: '0 auto', clipPath: crop > 0 ? 'inset(0 -3000px)' : undefined }}>
+        {/* 観戦：ターンのプレイヤーのフィールドの横（左）に、「TURN PLAYER」 */}
+        {props.spectateTheme &&
+          !props.hideTurnPlayer &&
+          (['opp', 'me'] as const).map((side) =>
+            props.turn.active === side ? (
+              <div key={side} aria-label="ターンプレイヤー" style={{ position: 'absolute', left: -(gutter - 4), width: gutter - 8, top: ((side === 'opp' ? 0 : HALF_H + HALF_GAP) - crop) * scale, height: HALF_H * scale, display: 'grid', placeItems: 'center', pointerEvents: 'none' }}>
+                <div className="hud-mono" style={{ writingMode: 'vertical-rl', background: 'linear-gradient(180deg, #8cc0ff, #4f9dff)', color: '#04142e', fontWeight: 800, fontSize: 13, letterSpacing: '0.32em', padding: '12px 6px', borderRadius: 6, boxShadow: '0 0 14px #4f9dff99', whiteSpace: 'nowrap' }}>TURN PLAYER</div>
+              </div>
+            ) : null
+          )}
         <div style={{ position: 'absolute', left: 0, top: -crop * scale, width: HALF_W, height: MAT_H, transform: `scale(${scale})`, transformOrigin: '0 0', background: 'rgba(6,18,23,0.55)', borderRadius: 24 }}>
           <Half side="opp" p={props} style={{ top: 0, transform: 'rotate(180deg)' }} />
           <div style={{ position: 'absolute', left: 40, right: 40, top: HALF_H + HALF_GAP / 2, borderTop: '4px dotted #5a727b' }} />
@@ -1866,6 +1923,6 @@ function PlayfieldBoardImpl(props: BoardProps) {
 
 // 盤面に関係するデータが変わったときだけ、描き直す（メッセージ・検索・プレビューなど、盤面と関係ない変更では、描き直さない）。
 // コールバック（on〜）は、比べない。呼ぶ側（PlayfieldPanel）が、常に最新の処理を呼ぶ、変わらない関数を渡す
-const BOARD_DATA_KEYS = ['state', 'selectedUid', 'drag', 'overZone', 'overPos', 'hpOf', 'touchMode', 'moveMode', 'maxHeight', 'fx', 'oshiSkills', 'skillUsed', 'turn', 'concealSide', 'readOnly', 'hideStage', 'lockTurn', 'pick', 'zoomHands'] as const satisfies readonly (keyof BoardProps)[]
+const BOARD_DATA_KEYS = ['state', 'selectedUid', 'drag', 'overZone', 'overPos', 'hpOf', 'touchMode', 'moveMode', 'maxHeight', 'fx', 'oshiSkills', 'skillUsed', 'turn', 'concealSide', 'readOnly', 'hideStage', 'lockTurn', 'pick', 'zoomHands', 'spectateTheme', 'hideTurnPlayer', 'cardSkills'] as const satisfies readonly (keyof BoardProps)[]
 const sameBoardData = (a: BoardProps, b: BoardProps): boolean => BOARD_DATA_KEYS.every((k) => a[k] === b[k])
 export const PlayfieldBoard = memo(PlayfieldBoardImpl, sameBoardData)

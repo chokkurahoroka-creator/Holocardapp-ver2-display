@@ -10,6 +10,7 @@ import { setScaledDragImage } from '../utils/dragImage'
 import type { VersusSync } from '../versus/wire'
 import { supabase } from '../lib/supabase'
 import { useTouchDrag } from '../hooks/useTouchDrag'
+import { useCardSkills } from '../hooks/useCardSkills'
 import { usePlayableDecks, resolveSharedDecks, toSharedDecks, type PlayableDeck } from '../hooks/usePlayableDecks'
 import { DeckPicker } from './DeckGalleryPicker'
 import { compareDeckCards, type DeckCard, type DeckRecipe } from '../utils/deckImage'
@@ -103,7 +104,7 @@ import {
   type ZoneId,
   type ZoneKey,
 } from '../utils/playfield'
-import { PlayfieldBoard, type BoardProps, type ChipKind, type OshiSkill, dropAllowed, type DragItem, type DropPos, type PickState, type PlayDrag, type PlayFx, type PlayFxInput } from './PlayfieldBoard'
+import { PlayfieldBoard, type BoardProps, type ChipKind, type OshiSkill, type SkillChip, dropAllowed, type DragItem, type DropPos, type PickState, type PlayDrag, type PlayFx, type PlayFxInput } from './PlayfieldBoard'
 import { CardPreview } from './CardPreview'
 import { CardEffects } from './CardEffects'
 import { DeckMenu, type DeckMenuAction } from './DeckMenu'
@@ -492,6 +493,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     return Array.from(ids).sort((a, b) => a - b)
   }, [state])
   const hpMap = useCardHp(hpIds)
+  const cardSkills = useCardSkills(hpIds) // ステージのホロメンの固有スキル（カードの上部に、チップで出す）
 
   // 推しホロメンカードの固有スキル（推しスキル・SP推しスキル）。盤面の推しの下に、カードの登録どおりに出す
   const meOshiId = unitParts(state[zoneId('me', 'oshi')]).top?.card.id ?? null
@@ -644,7 +646,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     // エールがつく演出が、いつ終わるか（ステップの帯は、それが終わってから出す）
     if (fx.kind === 'yell' || fx.kind === 'fly') fxBusyUntil.current = Math.max(fxBusyUntil.current, Date.now() + ms)
     // エールが、ホロメンへ飛ぶときは、ついたときの音（yell）を鳴らすので、飛ぶ音は鳴らさない
-    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'life' ? 'life' : fx.kind === 'stage' ? 'stage' : fx.kind === 'debut' ? 'debut' : fx.kind === 'supportOn' ? 'cast' : fx.kind === 'heal' ? 'heal' : fx.kind === 'power' ? 'powerUp' : fx.kind === 'draw' ? 'draw' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
+    if (!(fx.kind === 'fly' && isDamageableZone(stateRef.current, fx.to))) playSound(fx.kind === 'shuffle' ? 'shuffle' : fx.kind === 'down' ? 'down' : fx.kind === 'fly' ? 'fly' : fx.kind === 'yell' ? 'yell' : fx.kind === 'swap' ? 'slide' : fx.kind === 'life' ? 'life' : fx.kind === 'stage' || fx.kind === 'skill' ? 'stage' : fx.kind === 'debut' ? 'debut' : fx.kind === 'supportOn' ? 'cast' : fx.kind === 'heal' ? 'heal' : fx.kind === 'power' ? 'powerUp' : fx.kind === 'draw' ? 'draw' : fx.kind === 'bloom' ? 'bloom' : fx.kind === 'attack' ? 'attack' : 'hit') // 効果音（相手が起こした演出も、同じように鳴る）
     const id = ++fxSeq.current
     setFxList((l) => [...l, { ...fx, id }])
     window.setTimeout(() => setFxList((l) => l.filter((f) => f.id !== id)), ms)
@@ -657,11 +659,26 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
         pushLog([{ side, kind: 'attack', tone: 'damage', text: `${cardLabel(atk.card)}の「${fx.art || 'アーツ'}」\n→ ${cardLabel(tgt.card)}に${fx.amount}ダメージ${fx.parts ? `（${fx.parts}）` : ''}`, thumbs: [logThumb(atk.card), logThumb(tgt.card)] }])
       }
     }
+    // 固有スキルのチップを押した：ログに残す（相手の画面にも、届いたときに、同じログが残る）
+    if (fx.kind === 'skill') {
+      const top = unitParts(stateRef.current[fx.zone]).top
+      const side = parseZone(fx.zone)?.side
+      if (top && side) {
+        const type = fx.skillType && fx.skillType !== 'ー' ? fx.skillType : '固有スキル'
+        pushLog([{ side, kind: 'skill', text: `${cardLabel(top.card)}の${type}${fx.title ? `「${fx.title}」` : ''}を発動`, thumbs: [logThumb(top.card)] }])
+      }
+    }
   }
   // シャッフル（動きつき）
   const shuffle = (zone: ZoneId) => {
     setState((s) => shuffleZone(s, zone))
     pushFx({ kind: 'shuffle', zone })
+  }
+
+  // 固有スキルのチップ：発動の演出と効果音（相手の画面にも出る）・ログ（pushFx の中で、残る）
+  const activateSkill = (zone: ZoneId, sk: SkillChip) => {
+    if (guardYell() || !unitParts(stateRef.current[zone]).top) return
+    pushFx({ kind: 'skill', zone, title: sk.title || sk.skillType, skillType: sk.skillType }, true, 1600)
   }
 
   // base：カウンターを別のカードから移すとき、外したあとの盤面から計算する
@@ -1879,7 +1896,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
 
   // 盤面（PlayfieldBoard）へ渡す処理。盤面は、データが変わったときだけ描き直す（メモ化）ので、渡す関数は変わらないものにして、
   // 呼ばれたときに、そのときの最新の処理（boardHandlers.current）を呼ぶ。これで、古い盤面を見た処理が呼ばれることはない
-  type BoardHandlers = Pick<BoardProps, 'onTurnChange' | 'onToggleFirst' | 'onHandReturnAll' | 'onHandSort' | 'onHolderReturn' | 'onInspect' | 'onToggleSkill' | 'onDragStart' | 'onDeckMenu' | 'onShuffleZone' | 'onTouchDragStart' | 'onDragEnd' | 'onDragOverZone' | 'onDropZone' | 'onZoneTap' | 'onSelect' | 'onToggleRest' | 'onToggleReveal' | 'onFlip' | 'onPreview' | 'onOpenZone' | 'onPickZone'>
+  type BoardHandlers = Pick<BoardProps, 'onTurnChange' | 'onToggleFirst' | 'onHandReturnAll' | 'onHandSort' | 'onHolderReturn' | 'onInspect' | 'onToggleSkill' | 'onDragStart' | 'onDeckMenu' | 'onShuffleZone' | 'onSkillChip' | 'onTouchDragStart' | 'onDragEnd' | 'onDragOverZone' | 'onDropZone' | 'onZoneTap' | 'onSelect' | 'onToggleRest' | 'onToggleReveal' | 'onFlip' | 'onPreview' | 'onOpenZone' | 'onPickZone'>
   const boardHandlers = useRef<BoardHandlers | null>(null)
   useEffect(() => {
     const handlers: BoardHandlers = {
@@ -1887,6 +1904,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       onToggleFirst: toggleFirst,
       onHandReturnAll: (side) => void handleHandReturnAll(side),
       onShuffleZone: shuffle,
+      onSkillChip: (zone, sk) => activateSkill(zone, sk),
       onHandSort: handleHandSort,
       onHolderReturn: handleHolderReturn,
       onInspect: (c) => {
@@ -1918,7 +1936,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     // エールステップ中は、エールをつける操作（onPickZone）と、カードの確認（onPreview・onInspect）だけ、できる
     const blocked = () => setMessage(YELL_LOCK_MSG)
     boardHandlers.current = yellLock
-      ? { ...handlers, onToggleFirst: blocked, onHandReturnAll: blocked, onHandSort: blocked, onShuffleZone: blocked, onHolderReturn: blocked, onToggleSkill: blocked, onDragStart: () => {}, onTouchDragStart: () => {}, onDeckMenu: blocked, onDropZone: blocked, onZoneTap: blocked, onSelect: () => {}, onToggleRest: blocked, onToggleReveal: blocked, onFlip: blocked, onOpenZone: blocked }
+      ? { ...handlers, onToggleFirst: blocked, onHandReturnAll: blocked, onHandSort: blocked, onShuffleZone: blocked, onSkillChip: blocked, onHolderReturn: blocked, onToggleSkill: blocked, onDragStart: () => {}, onTouchDragStart: () => {}, onDeckMenu: blocked, onDropZone: blocked, onZoneTap: blocked, onSelect: () => {}, onToggleRest: blocked, onToggleReveal: blocked, onFlip: blocked, onOpenZone: blocked }
       : handlers
   })
   const stableBoardHandlers = useMemo<BoardHandlers>(
@@ -1927,6 +1945,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       onToggleFirst: () => boardHandlers.current!.onToggleFirst(),
       onHandReturnAll: (side) => boardHandlers.current!.onHandReturnAll(side),
       onShuffleZone: (zone) => boardHandlers.current!.onShuffleZone(zone),
+      onSkillChip: (zone, sk) => boardHandlers.current!.onSkillChip?.(zone, sk),
       onHandSort: (side) => boardHandlers.current!.onHandSort(side),
       onHolderReturn: (side, pos) => boardHandlers.current!.onHolderReturn(side, pos),
       onInspect: (c) => boardHandlers.current!.onInspect(c),
@@ -2503,6 +2522,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
             moveMode={moveMode}
             maxHeight={fitHeight}
             zoomHands={handZoom}
+            cardSkills={cardSkills}
             overPos={overPos}
             fx={fxList}
             turn={turn}

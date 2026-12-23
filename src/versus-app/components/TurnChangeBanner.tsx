@@ -5,8 +5,9 @@ import { playSound } from '../utils/sound'
 
 // ターンチェンジの演出：画面の中心を、右から現れて、一瞬だけ中央で止まって、左へ消える（1回だけ。動かし続けない）
 // label：帯の上の小さな文字（既定：TURN CHANGE）。fast：ステップの推移のときの、短い（速い）動き
-export function TurnChangeBanner({ side, title, sub, label = 'TURN CHANGE', fast = false, onDone }: { side: Side; title: string; sub: string; label?: string; fast?: boolean; onDone: () => void }) {
-  const accent = side === 'me' ? '#4ce0e6' : '#ff7066'
+// accent：帯の色（観戦では、ターンのプレイヤーを、どちらも青にするために使う。渡さないと、自分は水色・相手は赤）
+export function TurnChangeBanner({ side, title, sub, label = 'TURN CHANGE', fast = false, accent: accentColor, onDone }: { side: Side; title: string; sub: string; label?: string; fast?: boolean; accent?: string; onDone: () => void }) {
+  const accent = accentColor ?? (side === 'me' ? '#4ce0e6' : '#ff7066')
   // 帯が出たときに、音を鳴らす：ターンの切りかわりは、自分のターン（明るい上昇音）と相手のターン（低い太鼓）で、はっきり違う音。ステップは、短い合図
   const isTurn = label === 'TURN CHANGE' || label === 'TURN START'
   useEffect(() => {

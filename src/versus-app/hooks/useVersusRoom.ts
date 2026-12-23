@@ -206,7 +206,8 @@ export function useVersusRoom() {
   )
 
   const emit = useCallback((ev: RemoteEventInput) => {
-    void channelRef.current?.send({ type: 'broadcast', event: 'ev', payload: ev })
+    // from：送った人の席（管理画面の観戦が、どちらの向きの出来事か、見分けるために付ける。対戦の相手の画面では、使わない）
+    void channelRef.current?.send({ type: 'broadcast', event: 'ev', payload: { ...ev, from: roomRef.current?.seat } })
   }, [])
 
   // ---- 相手から届いた出来事（向きを、こちらから見た向きに直す） ----
@@ -217,7 +218,7 @@ export function useVersusRoom() {
     else if (payload.kind === 'view') setLastEvent({ id, kind: 'view', zone: swapZoneId(payload.zone) }) // 相手が、デッキ・エールデッキを開いた
     else if (payload.kind === 'fx') {
       const fx = payload.fx
-      setLastEvent({ id, kind: 'fx', fx: fx.kind === 'shuffle' ? { kind: 'shuffle', zone: swapZoneId(fx.zone) } : fx.kind === 'attack' ? { kind: 'attack', from: swapZoneId(fx.from), to: swapZoneId(fx.to), amount: fx.amount, art: fx.art, parts: fx.parts } : { kind: fx.kind, from: swapZoneId(fx.from), to: swapZoneId(fx.to), card: fx.card, amount: fx.amount } })
+      setLastEvent({ id, kind: 'fx', fx: fx.kind === 'shuffle' ? { kind: 'shuffle', zone: swapZoneId(fx.zone) } : fx.kind === 'attack' ? { kind: 'attack', from: swapZoneId(fx.from), to: swapZoneId(fx.to), amount: fx.amount, art: fx.art, parts: fx.parts } : fx.kind === 'skill' ? { kind: 'skill', zone: swapZoneId(fx.zone), title: fx.title, skillType: fx.skillType } : { kind: fx.kind, from: swapZoneId(fx.from), to: swapZoneId(fx.to), card: fx.card, amount: fx.amount } })
     }
   }, [])
 

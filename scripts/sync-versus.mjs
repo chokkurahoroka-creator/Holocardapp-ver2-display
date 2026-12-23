@@ -45,6 +45,7 @@ const FILES = [
   'hooks/useCardHp.ts',
   'hooks/useDeckCards.ts',
   'hooks/useCardBookmarks.ts',
+  'hooks/useCardSkills.ts',
   'hooks/useDeckCases.ts',
   'hooks/usePlayableDecks.ts',
   'hooks/useRoleInfo.ts',

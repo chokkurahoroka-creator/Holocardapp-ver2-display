@@ -71,7 +71,34 @@ export function BookmarkMark({ on, onToggle }: { on: boolean; onToggle: () => vo
   )
 }
 
-// ブックマークしたカードの一覧（新しくブックマークした順）
+// ブックマークしたカードを、カードの種類ごとに分ける。順番：推しホロメン → ホロメン → Buzzホロメン → サポート（種類ごと） → エール → その他
+function groupLabel(c: DeckCard): string {
+  const t = (c.card_type ?? '').trim()
+  if (t.includes('推し')) return '推しホロメン'
+  if (t.startsWith('エール')) return 'エール'
+  if (t.startsWith('サポート')) return t
+  if (t.includes('Buzz')) return 'Buzzホロメン'
+  if (t.includes('ホロメン')) return 'ホロメン'
+  return t || 'その他'
+}
+function groupRank(label: string): number {
+  if (label === '推しホロメン') return 0
+  if (label === 'ホロメン') return 1
+  if (label === 'Buzzホロメン') return 2
+  if (label.startsWith('サポート')) return 3
+  if (label === 'エール') return 4
+  return 5
+}
+export function groupBookmarks(cards: DeckCard[]): { label: string; cards: DeckCard[] }[] {
+  const map = new Map<string, DeckCard[]>()
+  for (const c of cards) {
+    const k = groupLabel(c)
+    map.set(k, [...(map.get(k) ?? []), c]) // 各グループの中は、ブックマークした順（新しい順）のまま
+  }
+  return [...map.entries()].map(([label, list]) => ({ label, cards: list })).sort((a, b) => groupRank(a.label) - groupRank(b.label) || a.label.localeCompare(b.label, 'ja'))
+}
+
+// ブックマークしたカードの一覧（カードの種類ごと。種類の中は、新しくブックマークした順）
 export function BookmarkList({ ids, note, renderTile, maxHeight }: { ids: number[]; note: string; renderTile: (card: DeckCard) => ReactNode; maxHeight: number }) {
   const [cards, setCards] = useState<DeckCard[]>([])
   const [loading, setLoading] = useState(false)
@@ -111,8 +138,18 @@ export function BookmarkList({ ids, note, renderTile, maxHeight }: { ids: number
       {error && <p className="text-xs text-[#ff4d4d]">{error}</p>}
       {loading && cards.length === 0 && <p className="text-xs text-[#9fc3ca]">読み込み中...</p>}
       {cards.length > 0 && <p className="mb-2 text-xs text-[#9fc3ca]">{cards.length}枚（カードをクリックすると、デッキに1枚入ります）</p>}
-      <div className="grid gap-2 overflow-y-auto pr-1" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))', maxHeight }}>
-        {cards.map((c) => renderTile(c))}
+      <div className="overflow-y-auto pr-1" style={{ maxHeight }}>
+        {groupBookmarks(cards).map((g) => (
+          <section key={g.label} className="mb-3" aria-label={g.label}>
+            <h5 className="hud-font mb-1.5 flex items-center gap-2 border-b border-[#143844] pb-0.5 text-xs font-bold text-[#d7eef2]">
+              {g.label}
+              <span className="hud-mono text-[10px] font-normal text-[#9fc3ca]">{g.cards.length}枚</span>
+            </h5>
+            <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))' }}>
+              {g.cards.map((c) => renderTile(c))}
+            </div>
+          </section>
+        ))}
       </div>
     </div>
   )

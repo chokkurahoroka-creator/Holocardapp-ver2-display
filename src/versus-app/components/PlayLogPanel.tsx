@@ -76,8 +76,11 @@ function UnderThumbs({ thumbs }: { thumbs: LogThumb[] }) {
 }
 
 // プレイログ：何が起きたかを、新しい順に並べる（いちばん上が、最新）。PCでは、フィールドの左横に縦長で、スマホでは、ボタンで開いて出す
-export const PlayLogPanel = memo(function PlayLogPanel({ entries, onClear, className = '' }: { entries: PlayLogEntry[]; onClear: () => void; className?: string }) {
+// names：観戦のとき、「自分」「相手」の代わりに、出す名前（ホスト・ゲスト）
+export const PlayLogPanel = memo(function PlayLogPanel({ entries, onClear, className = '', names }: { entries: PlayLogEntry[]; onClear: () => void; className?: string; names?: { me: string; opp: string } }) {
   const list = [...entries].reverse()
+  const sideName = (side: 'me' | 'opp') => names?.[side] ?? (side === 'me' ? '自分' : '相手')
+  const turnText = (text: string) => (names ? text.replace(/^(自分|相手)/, (m) => (m === '自分' ? names.me : names.opp)) : text)
   return (
     <section className={`hud-panel hud-panel-gray flex min-h-0 min-w-0 flex-col p-3 ${className}`} aria-label="プレイログ">
       <div className="mb-2 flex shrink-0 items-center gap-2">
@@ -98,7 +101,7 @@ export const PlayLogPanel = memo(function PlayLogPanel({ entries, onClear, class
               </li>
             ) : e.kind === 'turn' ? (
               <li key={e.id} className="mt-1 rounded-md border-2 border-[#ffd76a]/60 bg-[#ffd76a]/10 px-2 py-1.5 text-center text-sm font-bold text-[#ffd76a]">
-                <Emphasized text={e.text} />
+                <Emphasized text={turnText(e.text)} />
               </li>
             ) : (
               <li
@@ -114,7 +117,7 @@ export const PlayLogPanel = memo(function PlayLogPanel({ entries, onClear, class
                     className="mt-px shrink-0 rounded px-1.5 text-xs font-bold"
                     style={{ background: e.side === 'me' ? 'rgba(76,224,230,0.2)' : 'rgba(255,112,102,0.2)', color: e.side === 'me' ? '#4ce0e6' : '#ff9a92' }}
                   >
-                    {e.side === 'me' ? '自分' : '相手'}
+                    {sideName(e.side)}
                   </span>
                   <span className="min-w-0 flex-1 whitespace-pre-line break-words">
                     <Emphasized text={e.text} />
