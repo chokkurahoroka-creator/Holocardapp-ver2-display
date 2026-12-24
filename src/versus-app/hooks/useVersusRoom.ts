@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { emptyState, initialTurn, normalizePrep, swapPrep, swapTurn, type PlayState, type PrepState, type TurnState } from '../utils/playfield'
 import type { DeckCard } from '../utils/deckImage'
 import { normalizeSharedDecks, type SharedDeck } from './usePlayableDecks'
+import { isStampKey } from '../components/Stamps'
 import { emptyWire, fromWire, mergeDocs, prepFromWire, swapSides, swapSkillKeys, swapZoneId, toWire, turnFromWire, wireCardIds, type RemoteEvent, type RemoteEventInput, type WireDoc } from '../versus/wire'
 
 const COLUMNS = 'id, set_code, type, slot, card_name, card_type, attribute, stage, rarity, card_number, image_url'
@@ -216,7 +217,9 @@ export function useVersusRoom() {
     if (payload.kind === 'dice') setLastEvent({ id, kind: 'dice', n: payload.n })
     else if (payload.kind === 'janken') setLastEvent({ id, kind: 'janken', hand: payload.hand })
     else if (payload.kind === 'view') setLastEvent({ id, kind: 'view', zone: swapZoneId(payload.zone) }) // 相手が、デッキ・エールデッキを開いた
-    else if (payload.kind === 'peek') setLastEvent({ id, kind: 'peek', zone: payload.zone ? swapZoneId(payload.zone) : null }) // 相手が、デッキ・エールデッキ・ホロパワーを、開いた／閉じた
+    else if (payload.kind === 'stamp') {
+      if (isStampKey(payload.key)) setLastEvent({ id, kind: 'stamp', key: payload.key }) // 相手が、スタンプを送ってきた（知らないスタンプは、捨てる）
+    } else if (payload.kind === 'peek') setLastEvent({ id, kind: 'peek', zone: payload.zone ? swapZoneId(payload.zone) : null }) // 相手が、デッキ・エールデッキ・ホロパワーを、開いた／閉じた
     else if (payload.kind === 'fx') {
       const fx = payload.fx
       setLastEvent({ id, kind: 'fx', fx: fx.kind === 'shuffle' ? { kind: 'shuffle', zone: swapZoneId(fx.zone) } : fx.kind === 'attack' ? { kind: 'attack', from: swapZoneId(fx.from), to: swapZoneId(fx.to), amount: fx.amount, art: fx.art, parts: fx.parts } : fx.kind === 'skill' ? { kind: 'skill', zone: swapZoneId(fx.zone), title: fx.title, skillType: fx.skillType } : { kind: fx.kind, from: swapZoneId(fx.from), to: swapZoneId(fx.to), card: fx.card, amount: fx.amount } })

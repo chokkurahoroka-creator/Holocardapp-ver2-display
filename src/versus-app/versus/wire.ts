@@ -1,6 +1,7 @@
 // このファイルは、管理画面（horoka-admin）から、同期したコピーです。直接は、直さないでください（node scripts/sync-versus.mjs で、上書きされます）。直すときは、管理画面側のファイルを直して、同期してください。
 import type { DeckCard } from '../utils/deckImage'
 import type { SharedDeck } from '../hooks/usePlayableDecks'
+import type { StampKey } from '../components/Stamps'
 import { emptyState, initialPrep, initialTurn, mergePrep, normalizePrep, normalizeTurn, swapPrep, swapTurn, type PlayCard, type PlayState, type PrepState, type Side, type TurnState, type ZoneId } from '../utils/playfield'
 
 // ===== 対戦ルームで、盤面をやり取りするための形 =====
@@ -103,7 +104,7 @@ export function mergeDocs(remote: WireDoc, mine: WireDoc, mySide: Side): WireDoc
 }
 
 // ===== 相手の画面へ送る出来事（サイコロ・シャッフル・ダウンの演出） =====
-export type RemoteEventInput = { kind: 'dice'; n: number } | { kind: 'view'; zone: ZoneId } | { kind: 'janken'; hand: number } | { kind: 'peek'; zone: ZoneId | null } | { kind: 'fx'; fx: { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'skill'; zone: ZoneId; title: string; skillType: string } }
+export type RemoteEventInput = { kind: 'dice'; n: number } | { kind: 'view'; zone: ZoneId } | { kind: 'janken'; hand: number } | { kind: 'peek'; zone: ZoneId | null } | { kind: 'stamp'; key: StampKey } | { kind: 'fx'; fx: { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | 'fly'; from: ZoneId; to: ZoneId; card: DeckCard; amount?: number } | { kind: 'attack'; from: ZoneId; to: ZoneId; amount: number; art?: string; parts?: string } | { kind: 'skill'; zone: ZoneId; title: string; skillType: string } }
 export type RemoteEvent = RemoteEventInput & { id: number }
 
 // 自分の画面に出ている状態を、ルームへ保存するときの形、その逆

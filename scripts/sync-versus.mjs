@@ -30,6 +30,7 @@ const FILES = [
   'components/DeckGalleryPicker.tsx',
   'components/DeckPackGraph.tsx',
   'components/DeckMenu.tsx',
+  'components/Stamps.tsx',
   'components/DrawStepOverlay.tsx',
   'components/PlayLogPanel.tsx',
   'components/PrepFlow.tsx',

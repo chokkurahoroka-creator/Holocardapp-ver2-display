@@ -13,6 +13,7 @@ import { useTouchDrag } from '../hooks/useTouchDrag'
 import { useCardSkills } from '../hooks/useCardSkills'
 import { usePlayableDecks, resolveSharedDecks, toSharedDecks, type PlayableDeck } from '../hooks/usePlayableDecks'
 import { DeckPicker } from './DeckGalleryPicker'
+import { StampBubbles, StampPicker, stampLabel, type StampKey, type StampShow } from './Stamps'
 import { compareDeckCards, type DeckCard, type DeckRecipe } from '../utils/deckImage'
 import {
   HALF_W,
@@ -378,6 +379,19 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   const [viewer, setViewer] = useState<ZoneId | null>(null)
   const [oppPeek, setOppPeek] = useState<ZoneId | null>(null) // 相手が、いま開いている（確認中の）デッキ・エールデッキ・ホロパワー
   const peekSent = useRef(false)
+  // スタンプ：押すと、相手の画面に出る。自分の画面にも、送ったスタンプが出る（ログにも残る）
+  const [stamps, setStamps] = useState<StampShow[]>([])
+  const stampSeq = useRef(0)
+  const showStamp = (side: Side, key: StampKey) => {
+    setStamps((l) => [...l.slice(-3), { id: ++stampSeq.current, side, key }])
+    playSound('chip')
+    pushLog([{ side, kind: 'stamp', text: `スタンプ「${stampLabel(key)}」` }])
+  }
+  const sendStamp = (key: StampKey) => {
+    if (!versusRef.current) return
+    versusRef.current.onEmit({ kind: 'stamp', key })
+    showStamp('me', key)
+  }
   // ヘルパーメッセージ：画面の上部に出して、しばらくすると消える（同じ文言が続いても、そのつど出す）
   const [message, setMessageRaw] = useState('')
   const [messageSeq, setMessageSeq] = useState(0)
@@ -562,6 +576,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     }
     else if (ev.kind === 'janken') receiveJanken(ev.hand)
     else if (ev.kind === 'peek') setOppPeek(ev.zone)
+    else if (ev.kind === 'stamp') showStamp('opp', ev.key)
     else if (ev.kind === 'view') {
       const k = parseZone(ev.zone)?.key
       pushLog([{ side: 'opp', kind: 'reveal', text: k === 'yellDeck' ? 'エールデッキを開いた' : 'デッキを開いた' }]) // 相手が、デッキを開いた
@@ -2413,6 +2428,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       )}
       {/* 右上に固定するアイコン：全画面の切り替え・盤面のリセット */}
       <div className={`fixed right-2 z-[72] flex gap-2 ${fullscreen || versus ? 'flex-row' : 'flex-col'}`} style={{ top: fullscreen || versus ? 'calc(8px + env(safe-area-inset-top, 0px))' : 60 }}>
+        {versus && <StampPicker onSend={sendStamp} />}
         <button
           type="button"
           onClick={undo}
@@ -2536,6 +2552,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
               </div>
             </div>
           )}
+          <StampBubbles items={stamps} onDone={(id) => setStamps((l) => l.filter((x) => x.id !== id))} />
           <PlayfieldBoard
             state={state}
             selectedUid={selectedUid}
