@@ -216,6 +216,7 @@ export function useVersusRoom() {
     if (payload.kind === 'dice') setLastEvent({ id, kind: 'dice', n: payload.n })
     else if (payload.kind === 'janken') setLastEvent({ id, kind: 'janken', hand: payload.hand })
     else if (payload.kind === 'view') setLastEvent({ id, kind: 'view', zone: swapZoneId(payload.zone) }) // 相手が、デッキ・エールデッキを開いた
+    else if (payload.kind === 'peek') setLastEvent({ id, kind: 'peek', zone: payload.zone ? swapZoneId(payload.zone) : null }) // 相手が、デッキ・エールデッキ・ホロパワーを、開いた／閉じた
     else if (payload.kind === 'fx') {
       const fx = payload.fx
       setLastEvent({ id, kind: 'fx', fx: fx.kind === 'shuffle' ? { kind: 'shuffle', zone: swapZoneId(fx.zone) } : fx.kind === 'attack' ? { kind: 'attack', from: swapZoneId(fx.from), to: swapZoneId(fx.to), amount: fx.amount, art: fx.art, parts: fx.parts } : fx.kind === 'skill' ? { kind: 'skill', zone: swapZoneId(fx.zone), title: fx.title, skillType: fx.skillType } : { kind: fx.kind, from: swapZoneId(fx.from), to: swapZoneId(fx.to), card: fx.card, amount: fx.amount } })

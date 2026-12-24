@@ -376,6 +376,8 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
   const [preview, setPreview] = useState<DeckCard | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [viewer, setViewer] = useState<ZoneId | null>(null)
+  const [oppPeek, setOppPeek] = useState<ZoneId | null>(null) // 相手が、いま開いている（確認中の）デッキ・エールデッキ・ホロパワー
+  const peekSent = useRef(false)
   // ヘルパーメッセージ：画面の上部に出して、しばらくすると消える（同じ文言が続いても、そのつど出す）
   const [message, setMessageRaw] = useState('')
   const [messageSeq, setMessageSeq] = useState(0)
@@ -559,6 +561,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       pushLog([{ side: 'opp', kind: 'dice', text: `サイコロの目：${ev.n}` }]) // 相手のサイコロも、プレイログに残す
     }
     else if (ev.kind === 'janken') receiveJanken(ev.hand)
+    else if (ev.kind === 'peek') setOppPeek(ev.zone)
     else if (ev.kind === 'view') {
       const k = parseZone(ev.zone)?.key
       pushLog([{ side: 'opp', kind: 'reveal', text: k === 'yellDeck' ? 'エールデッキを開いた' : 'デッキを開いた' }]) // 相手が、デッキを開いた
@@ -574,6 +577,26 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     if (versusRef.current && zp.side === 'me') versusRef.current.onEmit({ kind: 'view', zone: viewer })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewer])
+  // 自分が、デッキ・エールデッキ・ホロパワーを開いている間は、相手の画面に「〇〇確認中」のtipが出るように、開いた／閉じたを、伝える
+  useEffect(() => {
+    const zp = viewer ? parseZone(viewer) : null
+    const peek = zp && zp.side === 'me' && (zp.key === 'deck' || zp.key === 'yellDeck' || zp.key === 'power') ? viewer : null
+    if (!peek && !peekSent.current) return
+    peekSent.current = peek !== null
+    versusRef.current?.onEmit({ kind: 'peek', zone: peek })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewer])
+  // 画面を離れる・相手がいなくなったときに、tipが残らないようにする
+  useEffect(
+    () => () => {
+      if (peekSent.current) versusRef.current?.onEmit({ kind: 'peek', zone: null })
+    },
+    []
+  )
+  const peerOnlineNow = versus?.peerOnline
+  useEffect(() => {
+    if (peerOnlineNow === false) setOppPeek(null)
+  }, [peerOnlineNow])
   // 推しホロメンの固有スキル：押すと、必要なホロパワーを、1枚ずつ、アニメーションでアーカイブへ送る。
   // ホロパワーが足りないときは、使えない。使用済みのスキルを、もう一度押すと、未使用に戻る（送ったパワーは、戻らない。戻したいときは、戻るボタンを使う）
   const powerBusy = useRef(false)
@@ -2492,13 +2515,13 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
           {/* リセット・エール・パフォーマンスステップの案内：盤面の上部（相手のフィールドの上）に出す。ボタン以外は、クリックを通す */}
           <div className="relative">
           {(stepPrompt || stepBadgeText) && (
-            <div className="pointer-events-none absolute inset-x-2 top-1.5 z-[65] flex justify-center">
-              <div role="status" title={stepPrompt?.hint} className="flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border border-[#ffd76a]/80 bg-[#061217]/90 px-3 py-1 text-xs font-bold text-[#fff3b0] shadow-lg">
+            <div className="pointer-events-none absolute inset-x-2 top-[13%] z-[65] flex justify-center">
+              <div role="status" title={stepPrompt?.hint} className="flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border-2 border-[#ffd76a] bg-[#061217]/95 px-5 py-2 text-base font-extrabold text-[#fff3b0] shadow-[0_0_18px_rgba(255,215,106,0.55),0_6px_16px_rgba(0,0,0,0.6)] sm:px-7 sm:py-2.5 sm:text-xl">
                 {stepPrompt ? (
                   <>
                     <span>{stepPrompt.text}</span>
                     {stepPrompt.actions?.map((a) => (
-                      <button key={a.label} type="button" className="btn-secondary pointer-events-auto shrink-0 whitespace-nowrap !px-2 !py-0.5 text-xs" onClick={a.run}>
+                      <button key={a.label} type="button" className="btn-secondary pointer-events-auto shrink-0 whitespace-nowrap !px-3 !py-1 text-sm" onClick={a.run}>
                         {a.label}
                       </button>
                     ))}
@@ -2506,7 +2529,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
                 ) : (
                   // いまのステップ（準備・リセット・エール）：ボタンなし。同じデザインで、ステップの名前だけを出す
                   <>
-                    <span className="hud-mono rounded-full bg-[#ffd76a]/20 px-2 text-[10px] tracking-widest text-[#ffd76a]">STEP</span>
+                    <span className="hud-mono rounded-full bg-[#ffd76a]/25 px-2.5 py-0.5 text-xs font-bold tracking-widest text-[#ffd76a]">STEP</span>
                     <span>{stepBadgeText}</span>
                   </>
                 )}
@@ -2523,6 +2546,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
             maxHeight={fitHeight}
             zoomHands={handZoom}
             cardSkills={cardSkills}
+            peekZones={oppPeek ? [oppPeek] : undefined}
             overPos={overPos}
             fx={fxList}
             turn={turn}

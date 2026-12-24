@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
-// 盤面のホロメンの固有スキル（ブルームエフェクト・コラボエフェクト・ギフト・エクストラ）を、cards テーブルから取得して覚えておく（カードID → スキルの一覧）。
+// 盤面のホロメンの固有スキル（ブルームエフェクト・コラボエフェクト・ギフト）を、cards テーブルから取得して覚えておく（カードID → スキルの一覧）。
 // 推し系のスキル（推しスキル・SP推しスキル・推しステージスキル）は、推しのカードの下に、別に出すので、ここには入れない。
 // 取得できなかったとき（権限がない・通信エラー）は、そのカードには、スキルのチップを出さない（盤面は、そのまま使える）
 
@@ -22,7 +22,7 @@ function parseSkills(raw: unknown): CardSkill[] {
   for (const s of list as { skillType?: unknown; title?: unknown; text?: unknown }[]) {
     const type = typeof s?.skillType === 'string' ? s.skillType : ''
     const title = typeof s?.title === 'string' ? s.title.trim() : ''
-    if (!type || type === 'ー' || type.includes('推し')) continue
+    if (!type || type === 'ー' || type.includes('推し') || type.includes('エクストラ')) continue // 推し系とエクストラは、チップに出さない
     if (!title && !(typeof s?.text === 'string' && s.text.trim())) continue // 名前も効果もない行は、出さない
     out.push({ skillType: type, title })
   }

@@ -24,6 +24,7 @@ export type PlayFxInput = { kind: 'shuffle'; zone: ZoneId } | { kind: 'down' | '
 export type PlayFx = PlayFxInput & { id: number }
 
 const FX_CSS = `
+@keyframes pf-peek{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.07)}}
 @keyframes pf-shuf-l{0%{transform:translateX(0) rotate(0)}35%{transform:translateX(-58%) rotate(-10deg)}65%{transform:translateX(-58%) rotate(-10deg)}100%{transform:translateX(0) rotate(0)}}
 @keyframes pf-shuf-r{0%{transform:translateX(0) rotate(0)}35%{transform:translateX(58%) rotate(10deg)}65%{transform:translateX(58%) rotate(10deg)}100%{transform:translateX(0) rotate(0)}}
 @keyframes pf-shuf-m{0%{transform:translateY(0)}35%{transform:translateY(-16%)}65%{transform:translateY(-16%)}100%{transform:translateY(0)}}
@@ -117,14 +118,15 @@ const TURN_BAR_V: CSSProperties = {
 const TURN_BAR_H_RED: CSSProperties = { ...TURN_BAR_H, background: 'linear-gradient(90deg, #ffe6e2, #ff5a4d 14%, rgba(255,90,77,0.55) 50%, #ff5a4d 86%, #ffe6e2)' }
 const TURN_BAR_V_RED: CSSProperties = { ...TURN_BAR_V, background: 'linear-gradient(180deg, #ffe6e2, #ff5a4d 14%, rgba(255,90,77,0.55) 50%, #ff5a4d 86%, #ffe6e2)' }
 const TURN_GUTTER = 44 // 観戦：「TURN PLAYER」を出す、盤面の左右の余白（画面のピクセル）
-// 固有スキルの種類ごとの、チップの色
+// 固有スキルの種類ごとの、チップの色：ブルームエフェクト＝青、コラボエフェクト＝赤、ギフト＝緑
 function skillChipColor(type: string): { bg: string; fg: string } {
-  if (type.includes('ブルーム')) return { bg: '#fbbf24', fg: '#3b2300' }
-  if (type.includes('コラボ')) return { bg: '#fb923c', fg: '#3a1500' }
-  if (type.includes('ギフト')) return { bg: '#f472b6', fg: '#3a0620' }
-  if (type.includes('エクストラ')) return { bg: '#a78bfa', fg: '#1d0a45' }
-  return { bg: '#7dd3fc', fg: '#03202e' }
+  if (type.includes('ブルーム')) return { bg: '#3b82f6', fg: '#ffffff' }
+  if (type.includes('コラボ')) return { bg: '#ef4444', fg: '#ffffff' }
+  if (type.includes('ギフト')) return { bg: '#22c55e', fg: '#05260f' }
+  return { bg: '#94a3b8', fg: '#0b1220' }
 }
+// 確認中のtipの文言
+const PEEK_LABEL: Partial<Record<ZoneKey, string>> = { deck: 'デッキ確認中', yellDeck: 'エールデッキ確認中', power: 'ホロパワー確認中' }
 const FIELD_EXT = 38 // 盤面の枠（背景・光）を、ステージの名前（Center・Collabo）の上まで広げる高さ
 export function dropAllowed(drag: PlayDrag, zone: ZoneId, state: PlayState): boolean {
   if (drag === null) return false
@@ -184,6 +186,7 @@ export type BoardProps = {
   onPickZone: (zone: ZoneId) => void // 光っている枠を、クリック（タップ）したとき
   cardSkills?: Record<number, SkillChip[]> // カードID → 固有スキル（ステージのホロメンの上部に、チップで出す）
   onSkillChip?: (zone: ZoneId, skill: SkillChip) => void // 固有スキルのチップを押したとき（発動の演出・効果音・ログ）。なければ、チップは、見るだけ
+  peekZones?: ZoneId[] // 相手が、いま開いている（確認中の）デッキ・エールデッキ・ホロパワー：その枠の上に、「〇〇確認中」のtipを出す
   hideTurnPlayer?: boolean // 観戦：ターンのプレイヤーの側に出す「TURN PLAYER」の表示を、隠す（対戦の準備中など）
   spectateTheme?: boolean // 観戦：ターンのプレイヤーの側は、フィールド・カード枠を青、反対の側を、灰色にする（赤のテーマ・暗い膜は使わない）
   zoomHands?: boolean // 盤面ズーム：お互いの手札が、半分見切れるくらいに、上下を切り取って、大きく表示する
@@ -712,10 +715,10 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           />
           {/* 固有スキルのチップ（カードの最上部）：押すと、発動の演出・効果音・ログ。相手の側・観戦では、見るだけ */}
           {chips.length > 0 && (
-            <div style={{ position: 'absolute', left: 8, right: 8, top: 8, zIndex: 19, display: 'flex', flexWrap: 'nowrap', gap: 4, pointerEvents: 'none' }}>
+            <div style={{ position: 'absolute', left: 8, right: 8, top: 8, zIndex: 19, display: 'flex', flexWrap: 'nowrap', gap: 4, pointerEvents: 'none', transform: 'translateY(-80%)' /* 自分の高さの80%、上にずらす（カードの上の縁から、はみ出す） */ }}>
               {chips.map((sk, i) => {
                 const c = skillChipColor(sk.skillType)
-                const label = sk.title || sk.skillType
+                const label = sk.skillType // スキル名ではなく、スキルの種類を出す
                 return (
                   <button
                     key={`${sk.skillType}:${i}`}
@@ -727,7 +730,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
                       p.onSkillChip?.(id, sk)
                     }}
                     onDoubleClick={(e) => e.stopPropagation()}
-                    style={{ minWidth: 0, flex: '0 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '2px 10px', borderRadius: 8, border: '2px solid rgba(0,0,0,0.55)', background: c.bg, color: c.fg, fontWeight: 800, fontSize: 21, lineHeight: 1.25, cursor: chipsLive ? 'pointer' : 'default', pointerEvents: chipsLive ? 'auto' : 'none', boxShadow: '0 2px 5px rgba(0,0,0,0.5)' }}
+                    style={{ minWidth: 0, flex: '0 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '2px 10px', borderRadius: 8, border: '2px solid rgba(0,0,0,0.55)', background: c.bg, color: c.fg, fontWeight: 800, fontSize: 24, lineHeight: 1.25, cursor: chipsLive ? 'pointer' : 'default', pointerEvents: chipsLive ? 'auto' : 'none', boxShadow: '0 2px 5px rgba(0,0,0,0.5)' }}
                   >
                     {label}
                   </button>
@@ -737,7 +740,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           )}
           {/* 上の段：左にブルーム、右にHP（残り/最大）。その下に、ダメージ（D）・パワーアップ（P）の合計（固有スキルのチップがあるときは、その下） */}
           {hasInfo && (
-            <div style={{ position: 'absolute', left: 8, right: 8, top: chips.length > 0 ? 50 : 8, zIndex: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 4, pointerEvents: 'none' }}>
+            <div style={{ position: 'absolute', left: 8, right: 8, top: chips.length > 0 ? 22 : 8, zIndex: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 4, pointerEvents: 'none' }}>
               {blooms > 0 && <span style={pill('var(--hud-cyan)', '#04232a', 21)}>Bloom×{blooms}</span>}
               {remain !== null && (
                 <span title="HP（残り／最大）" style={{ ...pill(dmgTotal > 0 ? '#b91c1c' : 'rgba(10,15,30,0.92)', '#fff', 22), marginLeft: 'auto', border: '2px solid rgba(255,255,255,0.85)' }}>
@@ -1908,6 +1911,20 @@ function PlayfieldBoardImpl(props: BoardProps) {
             ) : null
           )}
         <div style={{ position: 'absolute', left: 0, top: -crop * scale, width: HALF_W, height: MAT_H, transform: `scale(${scale})`, transformOrigin: '0 0', background: 'rgba(6,18,23,0.55)', borderRadius: 24 }}>
+          {/* 開いている（確認中の）デッキ・エールデッキ・ホロパワーの上に、tip（盤面の向きのまま、読める向きで） */}
+          {(props.peekZones ?? []).map((z) => {
+            const pz = parseZone(z)
+            const def = pz ? ZONE_BY_KEY.get(pz.key) : undefined
+            const label = pz ? PEEK_LABEL[pz.key] : undefined
+            if (!pz || !def || !label) return null
+            const cx = pz.side === 'me' ? def.x + def.w / 2 : HALF_W - (def.x + def.w / 2)
+            const cy = pz.side === 'me' ? HALF_H + HALF_GAP + def.y + def.h / 2 : HALF_H - (def.y + def.h / 2)
+            return (
+              <div key={z} role="status" style={{ position: 'absolute', left: cx, top: cy, transform: 'translate(-50%, -50%)', zIndex: 70, pointerEvents: 'none', whiteSpace: 'nowrap', padding: '8px 22px', borderRadius: 999, background: '#ffd76a', color: '#2b1d00', border: '4px solid #2b1d00', fontWeight: 800, fontSize: 34, boxShadow: '0 0 24px rgba(255,215,106,0.8), 0 6px 14px rgba(0,0,0,0.6)', animation: 'pf-peek 1.4s ease-in-out infinite' }}>
+                👁 {label}
+              </div>
+            )
+          })}
           <Half side="opp" p={props} style={{ top: 0, transform: 'rotate(180deg)' }} />
           <div style={{ position: 'absolute', left: 40, right: 40, top: HALF_H + HALF_GAP / 2, borderTop: '4px dotted #5a727b' }} />
           <Half side="me" p={props} style={{ top: HALF_H + HALF_GAP }} />
@@ -1923,6 +1940,6 @@ function PlayfieldBoardImpl(props: BoardProps) {
 
 // 盤面に関係するデータが変わったときだけ、描き直す（メッセージ・検索・プレビューなど、盤面と関係ない変更では、描き直さない）。
 // コールバック（on〜）は、比べない。呼ぶ側（PlayfieldPanel）が、常に最新の処理を呼ぶ、変わらない関数を渡す
-const BOARD_DATA_KEYS = ['state', 'selectedUid', 'drag', 'overZone', 'overPos', 'hpOf', 'touchMode', 'moveMode', 'maxHeight', 'fx', 'oshiSkills', 'skillUsed', 'turn', 'concealSide', 'readOnly', 'hideStage', 'lockTurn', 'pick', 'zoomHands', 'spectateTheme', 'hideTurnPlayer', 'cardSkills'] as const satisfies readonly (keyof BoardProps)[]
+const BOARD_DATA_KEYS = ['state', 'selectedUid', 'drag', 'overZone', 'overPos', 'hpOf', 'touchMode', 'moveMode', 'maxHeight', 'fx', 'oshiSkills', 'skillUsed', 'turn', 'concealSide', 'readOnly', 'hideStage', 'lockTurn', 'pick', 'zoomHands', 'spectateTheme', 'hideTurnPlayer', 'cardSkills', 'peekZones'] as const satisfies readonly (keyof BoardProps)[]
 const sameBoardData = (a: BoardProps, b: BoardProps): boolean => BOARD_DATA_KEYS.every((k) => a[k] === b[k])
 export const PlayfieldBoard = memo(PlayfieldBoardImpl, sameBoardData)
