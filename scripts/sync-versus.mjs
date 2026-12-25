@@ -68,6 +68,7 @@ const FILES = [
   'utils/playLog.ts',
   'utils/playfield.ts',
   'utils/roles.ts',
+  'utils/shieldShape.ts',
   'utils/sound.ts',
   'utils/victory.ts',
   'versus-main.tsx',

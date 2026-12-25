@@ -125,6 +125,13 @@ function skillChipColor(type: string): { bg: string; fg: string } {
   if (type.includes('ギフト')) return { bg: '#22c55e', fg: '#05260f' }
   return { bg: '#94a3b8', fg: '#0b1220' }
 }
+// チップの文字：スキルの種類の頭文字（ブルームエフェクト＝B、コラボエフェクト＝C、ギフト＝G）
+function skillChipLetter(type: string): string {
+  if (type.includes('ブルーム')) return 'B'
+  if (type.includes('コラボ')) return 'C'
+  if (type.includes('ギフト')) return 'G'
+  return type.slice(0, 1)
+}
 // 確認中のtipの文言
 const PEEK_LABEL: Partial<Record<ZoneKey, string>> = { deck: 'デッキ確認中', yellDeck: 'エールデッキ確認中', power: 'ホロパワー確認中' }
 const FIELD_EXT = 38 // 盤面の枠（背景・光）を、ステージの名前（Center・Collabo）の上まで広げる高さ
@@ -713,12 +720,12 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
             dragItem={{ kind: 'unit', zone: id }} // 中身ごと動かす（ブルーム・サポート・エールも連動）
             style={{ position: 'absolute', left: 0, top: 0 }}
           />
-          {/* 固有スキルのチップ（カードの最上部）：押すと、発動の演出・効果音・ログ。相手の側・観戦では、見るだけ */}
+          {/* 固有スキルのチップ（カードの内部の、下の中央）：押すと、発動の演出・効果音・ログ。相手の側・観戦では、見るだけ */}
           {chips.length > 0 && (
-            <div style={{ position: 'absolute', left: 8, right: 8, top: 8, zIndex: 19, display: 'flex', flexWrap: 'nowrap', gap: 4, pointerEvents: 'none', transform: 'translateY(-80%)' /* 自分の高さの80%、上にずらす（カードの上の縁から、はみ出す） */ }}>
+            <div style={{ position: 'absolute', left: 8, right: 8, bottom: 10, zIndex: 19, display: 'flex', flexWrap: 'nowrap', justifyContent: 'center', gap: 8, pointerEvents: 'none' }}>
               {chips.map((sk, i) => {
                 const c = skillChipColor(sk.skillType)
-                const label = sk.skillType // スキル名ではなく、スキルの種類を出す
+                const label = skillChipLetter(sk.skillType) // スキル名ではなく、スキルの種類の頭文字（B・C・G）
                 return (
                   <button
                     key={`${sk.skillType}:${i}`}
@@ -730,7 +737,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
                       p.onSkillChip?.(id, sk)
                     }}
                     onDoubleClick={(e) => e.stopPropagation()}
-                    style={{ minWidth: 0, flex: '0 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '2px 10px', borderRadius: 8, border: '2px solid rgba(0,0,0,0.55)', background: c.bg, color: c.fg, fontWeight: 800, fontSize: 24, lineHeight: 1.25, cursor: chipsLive ? 'pointer' : 'default', pointerEvents: chipsLive ? 'auto' : 'none', boxShadow: '0 2px 5px rgba(0,0,0,0.5)' }}
+                    style={{ flex: '0 0 auto', width: 46, height: 46, display: 'grid', placeItems: 'center', padding: 0, borderRadius: 12, border: '3px solid rgba(255,255,255,0.9)', background: c.bg, color: c.fg, fontWeight: 800, fontSize: 30, lineHeight: 1, cursor: chipsLive ? 'pointer' : 'default', pointerEvents: chipsLive ? 'auto' : 'none', boxShadow: '0 2px 5px rgba(0,0,0,0.5)' }}
                   >
                     {label}
                   </button>
@@ -740,7 +747,7 @@ function ZoneView({ def, side, p }: { def: ZoneDef; side: Side; p: BoardProps })
           )}
           {/* 上の段：左にブルーム、右にHP（残り/最大）。その下に、ダメージ（D）・パワーアップ（P）の合計（固有スキルのチップがあるときは、その下） */}
           {hasInfo && (
-            <div style={{ position: 'absolute', left: 8, right: 8, top: chips.length > 0 ? 22 : 8, zIndex: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 4, pointerEvents: 'none' }}>
+            <div style={{ position: 'absolute', left: 8, right: 8, top: 8, zIndex: 10, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 4, pointerEvents: 'none' }}>
               {blooms > 0 && <span style={pill('var(--hud-cyan)', '#04232a', 21)}>Bloom×{blooms}</span>}
               {remain !== null && (
                 <span title="HP（残り／最大）" style={{ ...pill(dmgTotal > 0 ? '#b91c1c' : 'rgba(10,15,30,0.92)', '#fff', 22), marginLeft: 'auto', border: '2px solid rgba(255,255,255,0.85)' }}>

@@ -328,6 +328,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
     }
   }, [skillUsed, versus])
   const [deckPanelOpen, setDeckPanelOpen] = useState(false) // スマホ：デッキ選択のメニュー
+  const [leftTabsOpen, setLeftTabsOpen] = useState(false) // スマホ：左上の、ルーム・デッキ選択・ミュートの、まとまり（左端の三角を押すと開く）
   const [logOpen, setLogOpen] = useState(false) // スマホ：プレイログ
   const [roomInfoOpen, setRoomInfoOpen] = useState(false) // スマホ：ルームのコード・退出などは、普段は隠して、タップで開く
   useEffect(() => {
@@ -2189,20 +2190,40 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
       }
     >
       {/* 対戦ルームの表示：ルームのコード・相手の状態・退出（左上に固定） */}
-      {versus && !message && isTouch && !roomInfoOpen && (
+      {/* スマホ：左上の、ルーム・デッキ選択・ミュートは、左端の三角（▶）を押したときだけ、開く。閉じているときは、三角の上の丸が、相手のつながり具合を示す */}
+      {isTouch && !message && (
+        <div className="fixed left-0 z-[73]" style={{ top: 'calc(6px + env(safe-area-inset-top, 0px))' }}>
+          <button
+            type="button"
+            onClick={() => {
+              if (leftTabsOpen) {
+                setRoomInfoOpen(false)
+                setDeckPanelOpen(false)
+              }
+              setLeftTabsOpen((o) => !o)
+            }}
+            aria-expanded={leftTabsOpen}
+            aria-label={leftTabsOpen ? 'ルーム・デッキ選択・ミュートを閉じる' : 'ルーム・デッキ選択・ミュートを開く'}
+            className="block"
+            style={{ width: 30, height: 44, background: leftTabsOpen ? '#9fc3ca' : '#4ce0e6', clipPath: 'polygon(0 0, 100% 50%, 0 100%)', transform: leftTabsOpen ? 'scaleX(-1)' : undefined, transformOrigin: 'center', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.6))' }}
+          />
+          {versus && !leftTabsOpen && <span aria-hidden="true" className={`pointer-events-none absolute left-1 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full border border-[#061217] ${versus.waiting ? 'bg-[#9fc3ca]' : versus.peerOnline ? 'bg-[#4ade80]' : 'bg-[#f87171]'}`} />}
+        </div>
+      )}
+      {versus && !message && isTouch && leftTabsOpen && !roomInfoOpen && (
         <button
           type="button"
           onClick={() => setRoomInfoOpen(true)}
           aria-label="ルームの情報を開く"
-          className="fixed left-2 z-[72] inline-flex items-center gap-1.5 rounded-full border border-[#4ce0e6]/60 bg-[#061217]/90 px-2.5 py-1.5 text-[11px] text-[#d7eef2] shadow-lg"
-          style={{ top: 'calc(8px + env(safe-area-inset-top, 0px))' }}
+          className="fixed z-[72] inline-flex items-center gap-1.5 rounded-full border border-[#4ce0e6]/60 bg-[#061217]/90 px-2.5 py-1.5 text-[11px] text-[#d7eef2] shadow-lg"
+          style={{ top: 'calc(8px + env(safe-area-inset-top, 0px))', left: 36 }}
         >
           <span className={`inline-block h-2.5 w-2.5 rounded-full ${versus.waiting ? 'bg-[#9fc3ca]' : versus.peerOnline ? 'bg-[#4ade80]' : 'bg-[#f87171]'}`} />
           ルーム
         </button>
       )}
-      {versus && !message && (!isTouch || roomInfoOpen) && (
-        <div className="fixed left-2 z-[72] flex max-w-[calc(100vw-156px)] flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-[#4ce0e6]/60 bg-[#061217]/90 px-2 py-1 text-[11px] text-[#d7eef2] shadow-lg" style={{ top: 'calc(8px + env(safe-area-inset-top, 0px))' }}>
+      {versus && !message && (!isTouch || (roomInfoOpen && leftTabsOpen)) && (
+        <div className="fixed z-[72] flex max-w-[calc(100vw-196px)] flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-[#4ce0e6]/60 bg-[#061217]/90 px-2 py-1 text-[11px] text-[#d7eef2] shadow-lg" style={{ top: 'calc(8px + env(safe-area-inset-top, 0px))', left: isTouch ? 36 : 8 }}>
           <span className="hud-mono text-[#4ce0e6] font-bold tracking-widest">{versus.roomCode}</span>
           <button
             type="button"
@@ -2235,8 +2256,8 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
         </div>
       )}
       {/* スマホ：デッキ選択のボタン（ルームのボタンの右）。メニューは、押したときだけ開く。プレイログのボタンは、じゃんけんの右隣（カウンターの列） */}
-      {isTouch && !message && !roomInfoOpen && (
-        <div className="fixed z-[72] flex items-center gap-2" style={{ top: 'calc(8px + env(safe-area-inset-top, 0px))', left: versus ? 98 : 8 }}>
+      {isTouch && !message && leftTabsOpen && !roomInfoOpen && (
+        <div className="fixed z-[72] flex items-center gap-2" style={{ top: 'calc(8px + env(safe-area-inset-top, 0px))', left: versus ? 126 : 36 }}>
           <button
             type="button"
             onClick={() => {
@@ -2531,7 +2552,7 @@ export function PlayfieldPanel({ versus }: { versus?: VersusSync } = {}) {
           {/* リセット・エール・パフォーマンスステップの案内：盤面の上部（相手のフィールドの上）に出す。ボタン以外は、クリックを通す */}
           <div className="relative">
           {(stepPrompt || stepBadgeText) && (
-            <div className="pointer-events-none absolute inset-x-2 top-[13%] z-[65] flex justify-center">
+            <div className="pointer-events-none absolute inset-x-2 top-1/2 z-[65] flex -translate-y-1/2 justify-center">
               <div role="status" title={stepPrompt?.hint} className="flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border-2 border-[#ffd76a] bg-[#061217]/95 px-5 py-2 text-base font-extrabold text-[#fff3b0] shadow-[0_0_18px_rgba(255,215,106,0.55),0_6px_16px_rgba(0,0,0,0.6)] sm:px-7 sm:py-2.5 sm:text-xl">
                 {stepPrompt ? (
                   <>

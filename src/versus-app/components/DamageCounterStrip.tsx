@@ -1,5 +1,6 @@
 // このファイルは、管理画面（horoka-admin）から、同期したコピーです。直接は、直さないでください（node scripts/sync-versus.mjs で、上書きされます）。直すときは、管理画面側のファイルを直して、同期してください。
 import { useEffect, useRef, useState } from 'react'
+import { SHIELD_CLIP, SHIELD_RATIO } from '../utils/shieldShape'
 import type { CSSProperties, TouchEvent as ReactTouchEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { GhostSpec } from '../hooks/useTouchDrag'
@@ -252,6 +253,36 @@ export function DamageCounterStrip({ compact, pending, onDragStart, onDragEnd, o
     const info = CHIP_INFO[chip]
     const item: DragItem = { kind: 'chip', chip }
     const picked = pending === chip
+    // シールドだけは、丸ではなく、縦長の盾のシルエット
+    if (chip === 'shield') {
+      const w = Math.round(size * SHIELD_RATIO)
+      return (
+        <div
+          key={chip}
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('text/plain', `chip:${chip}`)
+            onDragStart(item)
+          }}
+          onDragEnd={onDragEnd}
+          onTouchStart={(e) => onTouchDragStart(e, item, { w, h: size, round: true, shield: true, text: info.label, color: info.color })}
+          onClick={() => onTap(chip)}
+          onContextMenu={(e) => e.preventDefault()}
+          title={`${info.hint}：クリックして、つけ先のホロメンを選ぶ（ホロメンへドラッグでも）。そのあと、数値を打ち込みます`}
+          className="cursor-grab select-none shrink-0"
+          style={{ width: w, height: size, filter: picked ? 'drop-shadow(0 0 4px #4ce0e6) drop-shadow(0 0 6px #4ce0e6)' : 'drop-shadow(0 3px 4px rgba(0,0,0,0.6))', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}
+          aria-pressed={picked}
+          aria-label={info.name}
+        >
+          <div style={{ width: '100%', height: '100%', clipPath: SHIELD_CLIP, background: picked ? '#4ce0e6' : 'rgba(255,255,255,0.92)', display: 'grid', placeItems: 'center' }}>
+            <div className="font-extrabold text-white" style={{ width: 'calc(100% - 6px)', height: 'calc(100% - 6px)', clipPath: SHIELD_CLIP, background: `linear-gradient(160deg, #ffffff 0%, ${info.color} 45%, ${info.color} 100%)`, display: 'grid', placeItems: 'center', fontSize: Math.round(size * 0.34), textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>
+              {info.label}
+            </div>
+          </div>
+        </div>
+      )
+    }
     return (
       <div
         key={chip}
@@ -437,7 +468,7 @@ export function ChipDialog({ info, onSubmit, onCancel }: { info: ChipDialogInfo;
         }}
       >
         <div className="mb-2 flex items-center gap-2">
-          <span className="grid shrink-0 place-items-center rounded-full font-extrabold text-white" style={{ width: 34, height: 34, background: meta.color, fontSize: meta.label.length >= 3 ? 9 : 12, textShadow: '0 1px 2px rgba(0,0,0,0.7)' }}>
+          <span className={`grid shrink-0 place-items-center font-extrabold text-white ${info.chip === 'shield' ? '' : 'rounded-full'}`} style={{ width: info.chip === 'shield' ? Math.round(34 * SHIELD_RATIO) : 34, height: 34, background: meta.color, ...(info.chip === 'shield' ? { clipPath: SHIELD_CLIP } : {}), fontSize: meta.label.length >= 3 ? 9 : 12, textShadow: '0 1px 2px rgba(0,0,0,0.7)' }}>
             {meta.label}
           </span>
           <h3 className="hud-font min-w-0 flex-1 truncate text-sm font-bold text-white">{meta.name}</h3>

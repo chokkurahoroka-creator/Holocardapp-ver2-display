@@ -1,5 +1,6 @@
 // このファイルは、管理画面（horoka-admin）から、同期したコピーです。直接は、直さないでください（node scripts/sync-versus.mjs で、上書きされます）。直すときは、管理画面側のファイルを直して、同期してください。
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { SHIELD_CLIP } from '../utils/shieldShape'
 import type { ReactNode, TouchEvent as ReactTouchEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { BackStyle } from '../utils/cardBack'
@@ -17,6 +18,7 @@ export type GhostSpec = {
   h: number
   round?: boolean // 丸い形（ダメージカウンター）
   color?: string // 丸い形の色
+  shield?: boolean // round と一緒に使う：丸ではなく、たて（盾）の形（シールドのチップ）
 }
 
 export type DropHit = { zone: string; index?: number; pos?: 'top' | 'bottom' }
@@ -237,7 +239,15 @@ export function useTouchDrag<T>(opts: Options<T>): { begin: (e: ReactTouchEvent,
         }}
         style={{ position: 'fixed', left: 0, top: 0, zIndex: 120, pointerEvents: 'none', width: ghost.w, height: ghost.h, opacity: 0.92, willChange: 'transform' }}
       >
-        {ghost.round ? (
+        {ghost.round && ghost.shield ? (
+          <div style={{ width: ghost.w, height: ghost.h, filter: 'drop-shadow(0 3px 4px rgba(0,0,0,0.6))' }}>
+            <div style={{ width: '100%', height: '100%', clipPath: SHIELD_CLIP, background: '#fff', display: 'grid', placeItems: 'center' }}>
+              <div style={{ width: 'calc(100% - 6px)', height: 'calc(100% - 6px)', clipPath: SHIELD_CLIP, background: `linear-gradient(160deg, #fff 0%, ${ghost.color ?? '#38bdf8'} 45%)`, display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 800, fontSize: Math.round(ghost.h * 0.36), textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>
+                {ghost.text}
+              </div>
+            </div>
+          </div>
+        ) : ghost.round ? (
           <div style={{ width: ghost.w, height: ghost.h, borderRadius: '50%', background: `radial-gradient(circle at 35% 30%, #fff 0%, ${ghost.color ?? '#ef4444'} 55%)`, border: '3px solid #fff', boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: Math.round(ghost.w * 0.36) }}>
             {ghost.text}
           </div>
