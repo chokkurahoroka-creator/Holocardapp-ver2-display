@@ -5,6 +5,7 @@ import { usePackSets } from '../hooks/usePackSets'
 import { groupInfoBySetCode, comparePackMeta, type PackGroupInfo, type PackOrder } from '../utils/packGroups'
 import { useAllCards } from '../hooks/useAllCards'
 import { searchCards, warmSearchIndex } from '../hooks/useCardSearch'
+import { useAliasVersion } from '../lib/cardAliases'
 import { useInfiniteCount } from '../hooks/useInfiniteCount'
 import { latestRegisteredCards, RECENT_CARD_LIMIT } from '../utils/recentCards'
 import { sortCards, type SortKey, type SortDir } from '../utils/sortCards'
@@ -126,14 +127,17 @@ export function SearchPage() {
     setFilterPanelOpen(true)
   }
 
+  // 読み・ニックネーム（ひらがな・カタカナ・ローマ字）が読み込まれたら、検索し直す
+  const aliasVer = useAliasVersion()
   // 検索用の文字列を、空き時間に、先に作っておく（最初の検索を、待たされないように）
   useEffect(() => {
     if (cards.length === 0) return
     return warmSearchIndex(cards)
-  }, [cards])
+  }, [cards, aliasVer])
 
   // 条件を反映したときだけ、絞り込み・検索・並び替え・パックごとのまとめを行う（入力中・フィルター選択中は、何もしない）
-  const sorted = useMemo(() => (applied ? sortCards(searchCards(applyCardFilters(cards, applied.filters), applied.query), sortKey, sortDir) : []), [cards, applied, sortKey, sortDir])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sorted = useMemo(() => (applied ? sortCards(searchCards(applyCardFilters(cards, applied.filters), applied.query), sortKey, sortDir) : []), [cards, applied, sortKey, sortDir, aliasVer])
   const grouped = useMemo(() => groupCardsByPackGroup(sorted, packGroupInfo, packOrder), [sorted, packGroupInfo, packOrder])
   // まだ検索も絞り込みもしていないとき（このページを開いた直後）は、追加（登録）した新しい順に、最新100枚を表示する
   const latestCards = useMemo(() => latestRegisteredCards(cards, RECENT_CARD_LIMIT), [cards])

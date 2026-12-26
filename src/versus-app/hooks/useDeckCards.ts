@@ -31,6 +31,16 @@ export type DeckSearchResult = {
 // ビューがまだ無い環境では、cards テーブルで、カード名とタグだけを検索する
 export async function searchDeckCards(opts: DeckSearchOptions): Promise<DeckSearchResult> {
   const word = opts.query.trim()
+  // 読み・ニックネーム（cards.name_search）にヒットしたカードの id。列が無い環境・取得できないときは、空（カード名だけで探す）
+  let aliasIds: number[] = []
+  if (word && (opts.inName || (!opts.inSkills && !opts.inTags))) {
+    try {
+      const { data, error } = await supabase.from('cards').select('id').ilike('name_search', `%${word.replace(/[%_]/g, (m) => '\\' + m)}%`).limit(300)
+      if (!error) aliasIds = ((data ?? []) as { id: number }[]).map((r) => r.id)
+    } catch {
+      /* 読み・ニックネームでは、探せなかった */
+    }
+  }
   const build = (table: 'cards_list' | 'cards', allowSkills: boolean) => {
     let q = supabase
       .from(table)
@@ -43,7 +53,10 @@ export async function searchDeckCards(opts: DeckSearchOptions): Promise<DeckSear
     if (word) {
       const pattern = quotePattern(word)
       const parts: string[] = []
-      if (opts.inName || (!opts.inSkills && !opts.inTags)) parts.push(`card_name.ilike.${pattern}`)
+      if (opts.inName || (!opts.inSkills && !opts.inTags)) {
+        parts.push(`card_name.ilike.${pattern}`)
+        if (aliasIds.length > 0) parts.push(`id.in.(${aliasIds.join(',')})`) // 読み・ニックネームにヒットしたカードも入れる
+      }
       if (opts.inTags) parts.push(`tags.ilike.${pattern}`)
       if (opts.inSkills && allowSkills) parts.push(`search_text.ilike.${pattern}`)
       q = q.or(parts.join(','))
