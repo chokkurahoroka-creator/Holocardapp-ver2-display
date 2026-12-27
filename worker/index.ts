@@ -1,3 +1,4 @@
+
 // 表示サイト（horoka-display）の Worker。静的ファイルの配信はそのままで、「/api/decklog」だけを、ここで処理する。
 //   （表示サイトは、Cloudflare Pages ではなく、Workers の静的ファイル配信でデプロイしているため、functions/ フォルダは使われない。
 //     そのため、サーバー側の処理は、この Worker に置く）
@@ -18,12 +19,24 @@
 //   カード画像のダウンロード用。ブラウザから、R2の画像を直接取得できない（CORS・キャッシュの影響）ときに、サーバーが代わりに取得して返す。
 //   取得できるのは、画像（image/*）だけ。取得先は、*.r2.dev と、vars の PUBLIC_R2_URL（独自ドメインを使うとき）・IMAGE_HOSTS（ほかのホストを、カンマ区切りで）に限る
 
+import { handleVote, type VoteEnv } from './vote'
+
 type Env = {
     ASSETS: { fetch: (request: Request) => Promise<Response> }
     SUPABASE_URL?: string
     SUPABASE_ANON_KEY?: string
     PUBLIC_R2_URL?: string // R2の公開URL（例：https://images.example.com）。*.r2.dev 以外のドメインを使うときに、設定する
     IMAGE_HOSTS?: string // 画像を取得してよいホストを、追加する（カンマ区切り）
+    SUPABASE_SERVICE_ROLE_KEY?: string
+    LINE_LOGIN_CHANNEL_ID?: string
+    LINE_LOGIN_CHANNEL_SECRET?: string
+    SESSION_SECRET?: string
+  }
+
+  function asVoteEnv(env: Env): VoteEnv | null {
+    const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, LINE_LOGIN_CHANNEL_ID, LINE_LOGIN_CHANNEL_SECRET, SESSION_SECRET } = env
+    if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !LINE_LOGIN_CHANNEL_ID || !LINE_LOGIN_CHANNEL_SECRET || !SESSION_SECRET) return null
+    return { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, LINE_LOGIN_CHANNEL_ID, LINE_LOGIN_CHANNEL_SECRET, SESSION_SECRET }
   }
   
   // 日本語版を先に、だめなら、英語版のデッキログで探す
@@ -136,6 +149,16 @@ type Env = {
   export default {
     async fetch(request: Request, env: Env): Promise<Response> {
       const { pathname } = new URL(request.url)
+      if (pathname === '/api/vote') {
+        try {
+          const voteEnv = asVoteEnv(env)
+          if (!voteEnv) return jsonError('サーバーの設定（投票用のシークレット）が足りません', 500)
+          return await handleVote(request, voteEnv)
+        } catch (err) {
+          console.error('vote error', err)
+          return jsonError('サーバー内部エラー', 500)
+        }
+      }
       if (pathname === '/api/image') {
         if (request.method !== 'GET') return jsonError('GET だけ使えます', 405)
         try {

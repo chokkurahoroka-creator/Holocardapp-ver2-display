@@ -1,3 +1,4 @@
+
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -24,6 +25,7 @@ export default defineConfig({
       // 対戦ページは、別のページ（別のCSS・別のJS）なので、サイト本体の表示は、変わらず、軽いまま
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        vote: fileURLToPath(new URL('./vote.html', import.meta.url)),
         versus: fileURLToPath(new URL('./versus.html', import.meta.url)),
       },
     },
