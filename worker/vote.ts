@@ -64,7 +64,13 @@ export async function handleVote(request: Request, env: VoteEnv): Promise<Respon
   }
 
   const session = await readSession(request, env)
-  const { data: race } = await db.from('vote_races').select('id,title,status,winner_id').neq('status', 'draft').order('created_at', { ascending: false }).limit(1).maybeSingle()
+  const { data: race, error: raceError } = await db.from('vote_races').select('id,title,status,winner_id').neq('status', 'draft').order('created_at', { ascending: false }).limit(1).maybeSingle()
+  // 公開用キーを入れると、エラーにならず「0件」になるので、先に確認する
+  if (env.SUPABASE_SERVICE_ROLE_KEY.startsWith('sb_publishable_')) return json({ error: '設定エラー：SUPABASE_SERVICE_ROLE_KEY に公開用キーが登録されています' }, 500)
+  if (raceError) {
+    console.error('vote race error', raceError)
+    return json({ error: `データを読み込めません（${raceError.code || raceError.message}）` }, 500)
+  }
 
   if (request.method === 'POST') {
     if (request.headers.get('Origin') !== url.origin) return json({ error: '不正なアクセスです' }, 403)

@@ -18,6 +18,7 @@ const add = (tag, text, parent = app) => parent.appendChild(Object.assign(docume
 async function load() {
   const d = await (await fetch('/api/vote')).json()
   app.textContent = ''
+  if (d.error) return add('p', d.error)
   if (location.search.includes('error')) add('p', 'ログインに失敗しました。もう一度お試しください')
   if (!d.race) return add('p', '現在、受付中の投票はありません')
   add('h1', d.race.title)
